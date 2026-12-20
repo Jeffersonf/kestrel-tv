@@ -289,6 +289,61 @@ async function fetchRawBytes(url: string, timeoutMs = 12_000): Promise<Uint8Arra
   }
 }
 
+function normalizeChannelKey(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+}
+
+/**
+ * Unifica múltiplas listas privadas mesclando fontes de canais com mesmo nome.
+ */
+export function mergePrivateChannelLists(
+  lists: PrivateChannel[][],
+  options?: ParsePrivateOptions
+): PrivateChannel[] {
+  const { isHttpsPage, hasCustomProxy } = getRuntimeContext(options);
+  const byKey = new Map<string, PrivateChannel>();
+  const merged: PrivateChannel[] = [];
+
+  for (const list of lists) {
+    for (const ch of list) {
+      const key = normalizeChannelKey(ch.name) || ch.id;
+      const existing = byKey.get(key);
+      if (!existing) {
+        const clone: PrivateChannel = {
+          ...ch,
+          id: `priv_${merged.length + 1}_${key.slice(0, 32)}`,
+          sources: [...ch.sources],
+        };
+        byKey.set(key, clone);
+        merged.push(clone);
+      } else {
+        if (!existing.logo && ch.logo) existing.logo = ch.logo;
+        const seenUrls = new Set(existing.sources.map((s) => s.url));
+        for (const src of ch.sources) {
+          if (!seenUrls.has(src.url)) {
+            seenUrls.add(src.url);
+            existing.sources.push(src);
+          }
+        }
+      }
+    }
+  }
+
+  return merged.map((ch, idx) => {
+    ch.sources.sort((a, b) => scoreSource(b.url) - scoreSource(a.url));
+    const hasDirect = ch.sources.some((s) => !sourceNeedsProxy(s, isHttpsPage, hasCustomProxy));
+    return {
+      ...ch,
+      number: idx + 1,
+      requiresProxy: !hasDirect,
+    };
+  });
+}
+
 export const privateCatalogService = {
   clearCache(): void {
     privateCache.clear();
@@ -332,5 +387,43 @@ export const privateCatalogService = {
 
     privateCache.set(cleanUrl, result);
     return result;
+  },
+
+  async fetchMergedPlaylists(
+    urls: string[],
+    options?: {
+      forceRefresh?: boolean;
+      onProgress?: (channels: PrivateChannel[], completed: number, total: number) => void;
+    }
+  ): Promise<PrivateChannel[]> {
+    const cleanUrls = urls.map((u) => u.trim()).filter(Boolean);
+    if (cleanUrls.length === 0) return [];
+
+    const resultsByIdx: (PrivateChannel[] | null)[] = cleanUrls.map(() => null);
+    let completed = 0;
+
+    await Promise.all(
+      cleanUrls.map(async (url, idx) => {
+        try {
+          const res = await this.fetchPlaylist(url, options?.forceRefresh ?? false);
+          resultsByIdx[idx] = res.channels;
+        } catch {
+          resultsByIdx[idx] = [];
+        } finally {
+          completed += 1;
+          if (options?.onProgress) {
+            const loadedLists = resultsByIdx.filter(
+              (item): item is PrivateChannel[] => item !== null && item.length > 0
+            );
+            options.onProgress(mergePrivateChannelLists(loadedLists), completed, cleanUrls.length);
+          }
+        }
+      })
+    );
+
+    const finalLists = resultsByIdx.filter(
+      (item): item is PrivateChannel[] => item !== null && item.length > 0
+    );
+    return mergePrivateChannelLists(finalLists);
   },
 };

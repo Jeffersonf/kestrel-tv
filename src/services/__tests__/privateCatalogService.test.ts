@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { parsePrivatePlaylist, decompressIfGzip } from '../privateCatalogService';
+import {
+  parsePrivatePlaylist,
+  decompressIfGzip,
+  mergePrivateChannelLists,
+} from '../privateCatalogService';
 
 async function gzipString(input: string): Promise<Uint8Array> {
   const bytes = new TextEncoder().encode(input);
@@ -67,5 +71,29 @@ fonte: https://cdn.example.com/globo.m3u8`;
     const channels = parsePrivatePlaylist(text, { isHttpsPage: true, hasCustomProxy: false });
     expect(channels).toHaveLength(1);
     expect(channels[0].name).toBe('Band News');
+  });
+
+  it('merges duplicate channels across multiple sources keeping HTTPS first', () => {
+    const listA = parsePrivatePlaylist(
+      '#EXTM3U\n#EXTINF:-1 group-title="TV Aberta",Globo SP\nhttp://legacy.example.com/globo.m3u8',
+      { isHttpsPage: true, hasCustomProxy: false }
+    );
+    const listB = parsePrivatePlaylist(
+      '#EXTM3U\n#EXTINF:-1 tvg-logo="https://img.test/g.png" group-title="Abertos",Globo SP\nhttps://cdn.example.com/globo.m3u8\n#EXTINF:-1 group-title="Esportes",ESPN\nhttps://cdn.example.com/espn.m3u8',
+      { isHttpsPage: true, hasCustomProxy: false }
+    );
+
+    const merged = mergePrivateChannelLists([listA, listB], {
+      isHttpsPage: true,
+      hasCustomProxy: false,
+    });
+
+    expect(merged).toHaveLength(2);
+    expect(merged[0].name).toBe('Globo SP');
+    expect(merged[0].logo).toBe('https://img.test/g.png');
+    expect(merged[0].sources).toHaveLength(2);
+    expect(merged[0].sources[0].url).toBe('https://cdn.example.com/globo.m3u8');
+    expect(merged[0].requiresProxy).toBe(false);
+    expect(merged[1].number).toBe(2);
   });
 });

@@ -30,10 +30,17 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
     { id: 'settings', label: 'Ajustes', icon: Settings },
   ];
 
+  const isFixedPlayerLayout =
+    activeTab === 'tv' || (activeTab === 'private' && isPrivateUnlocked);
+
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
+    <div
+      className={`${
+        isFixedPlayerLayout ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
+      } bg-[#09090b] text-zinc-100 flex flex-col`}
+    >
       {/* Header compacto para TV / Desktop / Mobile */}
-      <header className="sticky top-0 z-40 h-12 lg:h-14 w-full bg-[#09090b]/95 backdrop-blur-md border-b border-white/[0.08]">
+      <header className="shrink-0 sticky top-0 z-40 h-12 lg:h-14 w-full bg-[#09090b]/95 backdrop-blur-md border-b border-white/[0.08]">
         <div className="h-full max-w-[1600px] mx-auto px-3 sm:px-5 flex items-center justify-between gap-3">
           {/* Marca limpa sem ruído visual */}
           <button
@@ -104,7 +111,11 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
       </header>
 
       {/* Conteúdo principal */}
-      <main className="flex-1 flex flex-col pb-20 lg:pb-0">
+      <main
+        className={`flex-1 flex flex-col ${
+          isFixedPlayerLayout ? 'min-h-0 overflow-hidden pb-16 lg:pb-0' : 'pb-20 lg:pb-0'
+        }`}
+      >
         {children}
       </main>
 
