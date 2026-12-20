@@ -1,17 +1,27 @@
 import type { Channel } from '../types';
 
-export const OPENING_CHANNEL_ID = 'globo_tv_tem_sorocaba';
+export const OPENING_CHANNEL_ID = 'globo_sp';
 
 export const DEFAULT_OPENING_CHANNEL: Channel = {
   id: OPENING_CHANNEL_ID,
   number: 1,
-  name: 'Globo TV Tem Sorocaba',
+  name: 'Globo SP',
   category: 'TV Aberta',
   logo: 'https://img.faz-o-eli.online/globosp.png',
   sources: [
     {
-      url: 'https://live.lixe.net/hls/g3/Globo%20Sorocaba%20TV/index.m3u8',
-      name: 'TV TEM Sorocaba HD',
+      url: 'https://live.lixe.net/hls/g3/GLOBO%20SP%20UHD%20TV/index.m3u8',
+      name: 'Globo SP FHD',
+      quality: 'FHD',
+    },
+    {
+      url: 'https://live.lixe.net/hls/g3/GLOBO%20SP%20HD%2B%20TV/index.m3u8',
+      name: 'Globo SP HD+',
+      quality: 'FHD',
+    },
+    {
+      url: 'https://live.lixe.net/hls/g3/GLOBO%20SP%20HD%20TV/index.m3u8',
+      name: 'Globo SP HD',
       quality: 'HD',
     },
   ],
@@ -26,22 +36,16 @@ function normalizeChannelName(name: string): string {
     .trim();
 }
 
-export function isOpeningSorocabaChannel(name: string): boolean {
+export function isOpeningGloboSpChannel(name: string): boolean {
   const n = normalizeChannelName(name);
-  return (
-    n === 'globo tv tem sorocaba' ||
-    n === 'tv tem sorocaba' ||
-    n === 'globo sorocaba' ||
-    (n.includes('sorocaba') && (n.includes('globo') || n.includes('tv tem')))
-  );
+  return n === 'globo sp' || n === 'tv globo sp' || n === 'globo sao paulo';
 }
 
 /**
- * Ordem curada dos principais canais brasileiros para aparecerem no topo do guia ao lado do player.
+ * Ordem curada dos principais canais brasileiros para aparecerem em destaque nos cards ao lado do player.
  */
 const MAIN_CHANNEL_PRIORITY: string[][] = [
-  ['globo tv tem sorocaba', 'tv tem sorocaba', 'globo sorocaba'],
-  ['globo sp', 'globo'],
+  ['globo sp', 'tv globo sp', 'globo sao paulo'],
   ['sbt', 'sbt sp'],
   ['record', 'record sp'],
   ['band', 'band sp'],
@@ -77,8 +81,8 @@ const MAIN_CHANNEL_PRIORITY: string[][] = [
   ['history'],
   ['cartoon network'],
   ['gloob'],
-  ['globo tv tem bauru', 'tv tem bauru'],
-  ['globo eptv campinas', 'eptv campinas'],
+  ['globo rj'],
+  ['globo tv tem sorocaba', 'tv tem sorocaba', 'globo sorocaba'],
 ];
 
 function getMainPriorityRank(name: string): number {
@@ -92,14 +96,14 @@ function getMainPriorityRank(name: string): number {
 }
 
 /**
- * Garante Globo TV Tem Sorocaba como canal #1 e ordena os principais canais brasileiros no topo da lista.
+ * Garante Globo SP como canal #1 e ordena os principais canais brasileiros no topo da lista.
  */
 export function prioritizeMainChannels<T extends Channel>(channels: T[]): T[] {
   let openingChannel: T | null = null;
   const rest: T[] = [];
 
   for (const ch of channels) {
-    if (isOpeningSorocabaChannel(ch.name)) {
+    if (isOpeningGloboSpChannel(ch.name)) {
       if (!openingChannel) {
         const mergedSources = [...ch.sources];
         for (const fallbackSrc of DEFAULT_OPENING_CHANNEL.sources) {
@@ -110,7 +114,7 @@ export function prioritizeMainChannels<T extends Channel>(channels: T[]): T[] {
         openingChannel = {
           ...ch,
           id: OPENING_CHANNEL_ID,
-          name: 'Globo TV Tem Sorocaba',
+          name: 'Globo SP',
           category: ch.category || 'TV Aberta',
           logo:
             ch.logo && ch.logo.startsWith('https://')
@@ -158,7 +162,7 @@ export function prioritizeMainChannels<T extends Channel>(channels: T[]): T[] {
 
 export function findOpeningChannel<T extends Channel>(channels: T[]): T | null {
   return (
-    channels.find((c) => c.id === OPENING_CHANNEL_ID || isOpeningSorocabaChannel(c.name)) ||
+    channels.find((c) => c.id === OPENING_CHANNEL_ID || isOpeningGloboSpChannel(c.name)) ||
     channels[0] ||
     null
   );

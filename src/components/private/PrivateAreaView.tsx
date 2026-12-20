@@ -8,14 +8,14 @@ import {
   Tv,
   ChevronLeft,
   ChevronRight,
-  PanelLeftClose,
-  PanelLeftOpen,
   ExternalLink,
   Check,
   Film,
   SlidersHorizontal,
   Trash2,
   RotateCcw,
+  LayoutGrid,
+  List,
 } from 'lucide-react';
 import { privateAuthService } from '../../services/privateAuthService';
 import {
@@ -34,12 +34,14 @@ import { PrivateLockScreen } from './PrivateLockScreen';
 import { SaimoVodView } from './SaimoVodView';
 import { VideoPlayer } from '../player/VideoPlayer';
 import { HorizontalScrollStrip } from '../common/HorizontalScrollStrip';
+import { ChannelCard } from '../tv/ChannelCard';
 
 interface PrivateAreaViewProps {
   isUnlocked: boolean;
   onUnlockChange: (unlocked: boolean) => void;
 }
 
+const FEATURED_CARDS_LIMIT = 18;
 const RENDER_CHUNK = 300;
 
 function normalizeText(text: string): string {
@@ -64,10 +66,10 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [showAllList, setShowAllList] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [visibleLimit, setVisibleLimit] = useState(RENDER_CHUNK);
-  const [isGuideOpen, setIsGuideOpen] = useState(true);
 
   const [showPinEditor, setShowPinEditor] = useState(false);
   const [showLinksMenu, setShowLinksMenu] = useState(false);
@@ -94,13 +96,11 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
     [activeSourcePacks, activePackId]
   );
 
-  // Carrega os canais automaticamente assim que desbloqueia ou troca de pack
   useEffect(() => {
     if (!isUnlocked || activePack.isSaimoVod) return;
 
     let cancelled = false;
     const forceRefresh = reloadTick > 0;
-
     const shouldPrioritizeMain = activePack.id === 'all' || activePack.id === 'saimo';
 
     privateCatalogService
@@ -237,6 +237,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
     setChannels([]);
     setSelectedChannel(null);
     setActivePackId('all');
+    setShowAllList(false);
     setShowPinEditor(false);
     setShowLinksMenu(false);
     setShowSourcesManager(false);
@@ -281,6 +282,8 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
     }
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
   }, [channels]);
+
+  const featuredChannels = useMemo(() => channels.slice(0, FEATURED_CARDS_LIMIT), [channels]);
 
   const filteredChannels = useMemo(() => {
     let list = channels;
@@ -329,50 +332,45 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
   }
 
   if (activePack.isSaimoVod) {
-    return (
-      <SaimoVodView
-        onBack={() => handleSelectPack('all')}
-        onLock={handleLock}
-      />
-    );
+    return <SaimoVodView onBack={() => handleSelectPack('all')} onLock={handleLock} />;
   }
 
   return (
-    <div className="flex-1 min-h-0 w-full max-w-[1600px] mx-auto lg:px-5 lg:py-4 flex flex-col lg:flex-row lg:gap-4 overflow-hidden">
-      {/* Player SEMPRE fixo (topo no mobile, direita na TV/Desktop) */}
-      <div className="shrink-0 lg:shrink lg:flex-1 min-w-0 flex flex-col lg:order-2 bg-[#09090b]">
-        <div className="shrink-0">
-          {activeChannel ? (
-            <VideoPlayer
-              key={`${activePack.id}_${activeChannel.id}`}
-              title={activeChannel.name}
-              sources={activeChannel.sources}
-              isLive={!activePack.isVod}
-              onPrevChannel={handlePrev}
-              onNextChannel={handleNext}
-              onToggleGuide={() => setIsGuideOpen((v) => !v)}
-              isGuideOpen={isGuideOpen}
-            />
-          ) : (
-            <div className="w-full aspect-video bg-zinc-950 border-b lg:border border-white/[0.08] lg:rounded-2xl flex flex-col items-center justify-center gap-2 text-zinc-400">
-              {loading ? (
-                <>
-                  <div className="w-7 h-7 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
-                  <p className="text-xs font-medium">
-                    Carregando canais{progress ? ` (${progress.done}/${progress.total})` : '...'}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <Tv className="w-8 h-8 text-zinc-600" strokeWidth={1.5} />
-                  <p className="text-xs font-medium">{error || 'Selecione um canal na lista'}</p>
-                </>
-              )}
-            </div>
-          )}
+    <div className="flex-1 min-h-0 w-full max-w-[1600px] mx-auto lg:px-5 lg:py-4 flex flex-col lg:flex-row lg:gap-5 overflow-hidden">
+      {/* Player compacto SEMPRE fixo (topo no mobile, esquerda na TV/Desktop) */}
+      <div className="shrink-0 lg:w-[45%] xl:w-[46%] min-w-0 flex flex-col bg-[#09090b]">
+        <div className="shrink-0 w-full bg-black lg:bg-transparent">
+          <div className="w-full max-w-[320px] sm:max-w-[440px] lg:max-w-full mx-auto">
+            {activeChannel ? (
+              <VideoPlayer
+                key={`${activePack.id}_${activeChannel.id}`}
+                title={activeChannel.name}
+                sources={activeChannel.sources}
+                isLive={!activePack.isVod}
+                onPrevChannel={handlePrev}
+                onNextChannel={handleNext}
+              />
+            ) : (
+              <div className="w-full aspect-video bg-zinc-950 border-b lg:border border-white/[0.08] lg:rounded-2xl flex flex-col items-center justify-center gap-2 text-zinc-400">
+                {loading ? (
+                  <>
+                    <div className="w-7 h-7 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
+                    <p className="text-xs font-medium">
+                      Carregando canais{progress ? ` (${progress.done}/${progress.total})` : '...'}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <Tv className="w-8 h-8 text-zinc-600" strokeWidth={1.5} />
+                    <p className="text-xs font-medium">{error || 'Selecione um canal'}</p>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Barra compacta do canal atual + controles rápidos (não ocupa espaço demais no mobile) */}
+        {/* Barra compacta do canal atual + controles rápidos */}
         <div className="px-3 sm:px-4 lg:px-0 py-2 lg:pt-3 border-b lg:border-b-0 border-white/[0.08] bg-[#09090b] shrink-0">
           <div className="lg:bg-zinc-900/70 lg:border lg:border-white/[0.08] lg:rounded-2xl lg:p-3.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -414,18 +412,6 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
                 <span className="hidden sm:inline">CH+</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
-
-              {!isGuideOpen && (
-                <button
-                  type="button"
-                  onClick={() => setIsGuideOpen(true)}
-                  className="hidden lg:flex h-8 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-xs font-semibold text-zinc-200 items-center gap-1"
-                >
-                  <PanelLeftOpen className="w-3.5 h-3.5" />
-                  <span>Guia</span>
-                </button>
-              )}
-
               <button
                 type="button"
                 onClick={handleLock}
@@ -440,20 +426,16 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
         </div>
       </div>
 
-      {/* Lista de Canais com rolagem independente (não movimenta o player) */}
-      <aside
-        className={`${
-          isGuideOpen ? 'flex' : 'flex lg:hidden'
-        } flex-1 min-h-0 lg:flex-none lg:order-1 lg:w-[360px] xl:w-[390px] flex-col overflow-hidden bg-zinc-950 lg:bg-zinc-900/50 lg:border lg:border-white/[0.08] lg:rounded-2xl px-3 sm:px-4 lg:p-3.5 pt-2.5`}
-      >
-        {/* Cabeçalho do guia + ações discretas */}
+      {/* Painel de Canais Privados: Cards por padrão + Botão "Ver todos" */}
+      <aside className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden bg-zinc-950 lg:bg-zinc-900/50 lg:border lg:border-white/[0.08] lg:rounded-2xl px-3 sm:px-4 lg:p-4 pt-2.5">
+        {/* Cabeçalho + ações + botão Ver todos */}
         <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400 truncate">
-              Canais Privados
+            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-300 truncate">
+              {showAllList ? 'Lista Completa' : 'Canais Privados'}
             </h2>
             <span className="text-[11px] font-mono text-zinc-500 tabular-nums shrink-0">
-              ({filteredChannels.length})
+              ({showAllList ? filteredChannels.length : channels.length})
             </span>
             {progress && progress.done < progress.total && (
               <span className="text-[10px] font-mono text-red-400 tabular-nums shrink-0">
@@ -462,7 +444,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-1 shrink-0 relative">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={handleReload}
@@ -522,16 +504,29 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setIsGuideOpen(false)}
-              title="Recolher guia"
-              className="hidden lg:flex h-7 w-7 rounded-lg items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+              onClick={() => setShowAllList((v) => !v)}
+              className={`h-7 px-2.5 ml-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all active:scale-95 ${
+                showAllList
+                  ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-white/[0.08]'
+                  : 'bg-red-600 hover:bg-red-500 text-white'
+              }`}
             >
-              <PanelLeftClose className="w-4 h-4" />
+              {showAllList ? (
+                <>
+                  <LayoutGrid className="w-3 h-3" />
+                  <span>Cards</span>
+                </>
+              ) : (
+                <>
+                  <List className="w-3 h-3" />
+                  <span>Ver todos</span>
+                </>
+              )}
             </button>
           </div>
         </div>
 
-        {/* Popover discreto de Alterar PIN */}
+        {/* Popover Alterar PIN */}
         {showPinEditor && (
           <form
             onSubmit={(e) => void handleChangePin(e)}
@@ -595,13 +590,11 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
           </form>
         )}
 
-        {/* Painel compacto para remover ou restaurar fontes */}
+        {/* Painel Gerenciar / Remover Fontes */}
         {showSourcesManager && (
           <div className="mb-2.5 p-2.5 rounded-xl bg-zinc-900 border border-white/[0.08] space-y-2.5 shrink-0 max-h-56 overflow-y-auto">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-zinc-300">
-                Gerenciar Fontes
-              </span>
+              <span className="text-[11px] font-semibold text-zinc-300">Gerenciar Fontes</span>
               <div className="flex items-center gap-2">
                 {removedSourcePacks.length > 0 && (
                   <button
@@ -663,7 +656,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
           </div>
         )}
 
-        {/* Popover discreto de Links externos (Sites, Saimo, GitHub) */}
+        {/* Popover Links externos */}
         {showLinksMenu && (
           <div className="mb-2.5 p-2.5 rounded-xl bg-zinc-900 border border-white/[0.08] space-y-2 shrink-0 max-h-48 overflow-y-auto">
             <div className="flex items-center justify-between">
@@ -693,30 +686,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
           </div>
         )}
 
-        {/* Busca */}
-        <div className="relative mb-2 shrink-0">
-          <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar canal ou número..."
-            className="w-full h-9 pl-9 pr-8 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Limpar busca"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        {/* Pílulas de Fontes */}
+        {/* Pílulas de Fontes (sempre acessíveis) */}
         <HorizontalScrollStrip className="pb-2">
           {activeSourcePacks.map((pack) => {
             const active = activePackId === pack.id;
@@ -740,104 +710,171 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
           })}
         </HorizontalScrollStrip>
 
-        {/* Pílulas de Categorias (quando há mais de 1 categoria) */}
-        {categories.length > 1 && (
-          <HorizontalScrollStrip className="pb-2">
-            {['Todos', ...categories.slice(0, 30).map(([cat]) => cat)].map((cat) => {
-              const active = selectedCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => {
-                    setSelectedCategory(cat);
-                    setVisibleLimit(RENDER_CHUNK);
-                  }}
-                  className={`h-7 px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-all ${
-                    active
-                      ? 'bg-zinc-100 text-zinc-950 font-semibold'
-                      : 'bg-zinc-950 text-zinc-400 hover:text-zinc-100 border border-white/[0.08]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              );
-            })}
-          </HorizontalScrollStrip>
-        )}
+        {/* MODO 1: CARDS DOS PRINCIPAIS CANAIS */}
+        {!showAllList ? (
+          <div
+            data-channel-list="true"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 pb-4 space-y-3"
+          >
+            {loading && channels.length === 0 ? (
+              <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-zinc-400">
+                <div className="w-6 h-6 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
+                <span>Carregando canais...</span>
+              </div>
+            ) : featuredChannels.length === 0 ? (
+              <div className="py-10 text-center text-xs text-zinc-500 border border-dashed border-white/[0.08] rounded-xl">
+                {error || 'Nenhum canal HTTPS encontrado nesta fonte.'}
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5">
+                  {featuredChannels.map((ch, idx) => (
+                    <ChannelCard
+                      key={ch.id}
+                      channel={ch}
+                      channelNumber={ch.number || idx + 1}
+                      isSelected={activeChannel?.id === ch.id}
+                      onSelect={(c) => setSelectedChannel(c as PrivateChannel)}
+                    />
+                  ))}
+                </div>
 
-        {/* Lista de Canais (ÚNICA área rolável — o player fica sempre visível!) */}
-        <div
-          data-channel-list="true"
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1.5 pr-0.5 pb-4"
-        >
-          {loading && channels.length === 0 ? (
-            <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-zinc-400">
-              <div className="w-6 h-6 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
-              <span>Carregando canais...</span>
-            </div>
-          ) : visibleRows.length === 0 ? (
-            <div className="py-10 text-center text-xs text-zinc-500 border border-dashed border-white/[0.08] rounded-xl">
-              {error || 'Nenhum canal encontrado para este filtro.'}
-            </div>
-          ) : (
-            <>
-              {visibleRows.map((ch) => {
-                const isSelected = activeChannel?.id === ch.id;
-                return (
+                {channels.length > featuredChannels.length && (
                   <button
-                    key={ch.id}
                     type="button"
-                    onClick={() => setSelectedChannel(ch)}
-                    className={`w-full text-left px-3 py-2 rounded-xl border transition-all flex items-center gap-2.5 ${
-                      isSelected
-                        ? 'bg-red-600/15 border-red-500/50 text-white'
-                        : 'bg-zinc-900/60 hover:bg-zinc-800/80 border-white/[0.06] text-zinc-200'
-                    }`}
+                    onClick={() => setShowAllList(true)}
+                    className="w-full h-10 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-xs font-semibold text-zinc-200 inline-flex items-center justify-center gap-2 transition-colors"
                   >
-                    <span className="text-[11px] font-mono text-zinc-500 w-7 shrink-0 tabular-nums">
-                      {ch.number}
-                    </span>
-
-                    {ch.logo ? (
-                      <img
-                        src={ch.logo}
-                        alt=""
-                        loading="lazy"
-                        className="w-7 h-7 rounded-lg object-contain bg-zinc-950 p-0.5 shrink-0"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      <div className="w-7 h-7 rounded-lg bg-zinc-950 border border-white/[0.06] flex items-center justify-center text-zinc-500 shrink-0">
-                        <Tv className="w-3.5 h-3.5" />
-                      </div>
-                    )}
-
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold truncate">{ch.name}</p>
-                      <p className="text-[10px] text-zinc-400 truncate">
-                        {ch.category}
-                        {ch.sources.length > 1 ? ` · ${ch.sources.length} fontes` : ''}
-                      </p>
-                    </div>
+                    <List className="w-4 h-4 text-red-500" />
+                    <span>Ver todos os {channels.length} canais na lista</span>
                   </button>
-                );
-              })}
-
-              {!searchQuery.trim() && filteredChannels.length > visibleLimit && (
+                )}
+              </>
+            )}
+          </div>
+        ) : (
+          /* MODO 2: LISTA COMPLETA COM BUSCA E CATEGORIAS */
+          <>
+            <div className="relative mb-2 shrink-0">
+              <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar canal ou número..."
+                className="w-full h-9 pl-9 pr-8 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent"
+              />
+              {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setVisibleLimit((v) => v + RENDER_CHUNK)}
-                  className="w-full h-10 mt-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-xs font-semibold text-zinc-300"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpar busca"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
                 >
-                  Carregar mais ({visibleLimit} de {filteredChannels.length})
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
-            </>
-          )}
-        </div>
+            </div>
+
+            {categories.length > 1 && (
+              <HorizontalScrollStrip className="pb-2">
+                {['Todos', ...categories.slice(0, 30).map(([cat]) => cat)].map((cat) => {
+                  const active = selectedCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(cat);
+                        setVisibleLimit(RENDER_CHUNK);
+                      }}
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-all ${
+                        active
+                          ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                          : 'bg-zinc-950 text-zinc-400 hover:text-zinc-100 border border-white/[0.08]'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </HorizontalScrollStrip>
+            )}
+
+            <div
+              data-channel-list="true"
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1.5 pr-0.5 pb-4"
+            >
+              {loading && channels.length === 0 ? (
+                <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-zinc-400">
+                  <div className="w-6 h-6 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
+                  <span>Carregando canais...</span>
+                </div>
+              ) : visibleRows.length === 0 ? (
+                <div className="py-10 text-center text-xs text-zinc-500 border border-dashed border-white/[0.08] rounded-xl">
+                  {error || 'Nenhum canal encontrado para este filtro.'}
+                </div>
+              ) : (
+                <>
+                  {visibleRows.map((ch) => {
+                    const isSelected = activeChannel?.id === ch.id;
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => setSelectedChannel(ch)}
+                        className={`w-full text-left px-3 py-2 rounded-xl border transition-all flex items-center gap-2.5 ${
+                          isSelected
+                            ? 'bg-red-600/15 border-red-500/50 text-white'
+                            : 'bg-zinc-900/60 hover:bg-zinc-800/80 border-white/[0.06] text-zinc-200'
+                        }`}
+                      >
+                        <span className="text-[11px] font-mono text-zinc-500 w-7 shrink-0 tabular-nums">
+                          {ch.number}
+                        </span>
+
+                        {ch.logo ? (
+                          <img
+                            src={ch.logo}
+                            alt=""
+                            loading="lazy"
+                            className="w-7 h-7 rounded-lg object-contain bg-zinc-950 p-0.5 shrink-0"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLImageElement).style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <div className="w-7 h-7 rounded-lg bg-zinc-950 border border-white/[0.06] flex items-center justify-center text-zinc-500 shrink-0">
+                            <Tv className="w-3.5 h-3.5" />
+                          </div>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold truncate">{ch.name}</p>
+                          <p className="text-[10px] text-zinc-400 truncate">
+                            {ch.category}
+                            {ch.sources.length > 1 ? ` · ${ch.sources.length} fontes` : ''}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  {!searchQuery.trim() && filteredChannels.length > visibleLimit && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleLimit((v) => v + RENDER_CHUNK)}
+                      className="w-full h-10 mt-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-xs font-semibold text-zinc-300"
+                    >
+                      Carregar mais ({visibleLimit} de {filteredChannels.length})
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </>
+        )}
       </aside>
     </div>
   );
