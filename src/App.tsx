@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { NavigationShell, type NavTab } from './components/layout/NavigationShell';
 import { LiveTvView } from './components/tv/LiveTvView';
 import { FavoritesView } from './components/layout/FavoritesView';
@@ -8,16 +8,19 @@ import { catalogService } from './services/catalogService';
 import { epgService } from './services/epgService';
 import { privateAuthService } from './services/privateAuthService';
 import { storageService } from './services/storageService';
+import { prioritizeMainChannels, findOpeningChannel } from './services/channelPriority';
 import type { Channel } from './types';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('tv');
-  const [channels, setChannels] = useState<Channel[]>(() => catalogService.getFallbackChannels());
+  const [channels, setChannels] = useState<Channel[]>(() =>
+    prioritizeMainChannels(catalogService.getFallbackChannels())
+  );
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(() => {
-    const initial = catalogService.getFallbackChannels();
-    const lastId = storageService.getLastChannelId();
-    return initial.find((c) => c.id === lastId) || initial[0] || null;
+    const initial = prioritizeMainChannels(catalogService.getFallbackChannels());
+    return findOpeningChannel(initial);
   });
+  const hasUserSelectedRef = useRef(false);
   const [favorites, setFavorites] = useState<string[]>(() => storageService.getFavoriteChannels());
   const [isPrivateUnlocked, setIsPrivateUnlocked] = useState<boolean>(() =>
     privateAuthService.isUnlocked()
@@ -27,17 +30,20 @@ export function App() {
   const loadCatalogAndEpg = useCallback((forceRefresh = false) => {
     if (forceRefresh) catalogService.invalidateCache();
 
-    catalogService.fetchChannels(forceRefresh).then((data) => {
-      if (data.length > 0) {
+    catalogService.fetchChannels(forceRefresh).then((raw) => {
+      if (raw.length > 0) {
+        const data = prioritizeMainChannels(raw);
         setChannels(data);
         setSelectedChannel((prev) => {
-          const targetId = prev?.id || storageService.getLastChannelId();
-          const byId = targetId ? data.find((c) => c.id === targetId) : undefined;
+          if (!hasUserSelectedRef.current) {
+            return findOpeningChannel(data);
+          }
+          const byId = prev?.id ? data.find((c) => c.id === prev.id) : undefined;
           if (byId) return byId;
           const byName = prev
             ? data.find((c) => c.name.toLowerCase() === prev.name.toLowerCase())
             : undefined;
-          return byName || data[0];
+          return byName || findOpeningChannel(data);
         });
       }
     });
@@ -59,6 +65,7 @@ export function App() {
   }, [loadCatalogAndEpg]);
 
   const handleSelectChannel = useCallback((ch: Channel) => {
+    hasUserSelectedRef.current = true;
     setSelectedChannel(ch);
     storageService.setLastChannelId(ch.id);
   }, []);

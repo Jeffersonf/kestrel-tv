@@ -29,6 +29,7 @@ import {
   getActiveSourcePacks,
   privateSourcesStorage,
 } from '../../services/privateSourcesRegistry';
+import { prioritizeMainChannels, findOpeningChannel } from '../../services/channelPriority';
 import { PrivateLockScreen } from './PrivateLockScreen';
 import { SaimoVodView } from './SaimoVodView';
 import { VideoPlayer } from '../player/VideoPlayer';
@@ -100,6 +101,8 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
     let cancelled = false;
     const forceRefresh = reloadTick > 0;
 
+    const shouldPrioritizeMain = activePack.id === 'all' || activePack.id === 'saimo';
+
     privateCatalogService
       .fetchMergedPlaylists(activePack.urls, {
         forceRefresh,
@@ -107,10 +110,11 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
           if (cancelled) return;
           setProgress({ done, total });
           if (partial.length > 0) {
-            setChannels(partial);
+            const ordered = shouldPrioritizeMain ? prioritizeMainChannels(partial) : partial;
+            setChannels(ordered);
             setSelectedChannel((prev) => {
-              if (prev && partial.some((c) => c.id === prev.id)) return prev;
-              return partial[0];
+              if (prev && ordered.some((c) => c.id === prev.id)) return prev;
+              return shouldPrioritizeMain ? findOpeningChannel(ordered) : ordered[0];
             });
             setLoading(false);
           }
@@ -118,15 +122,19 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
       })
       .then((finalList) => {
         if (cancelled) return;
-        setChannels(finalList);
+        const ordered =
+          shouldPrioritizeMain && finalList.length > 0
+            ? prioritizeMainChannels(finalList)
+            : finalList;
+        setChannels(ordered);
         setSelectedChannel((prev) => {
           if (prev) {
-            const match = finalList.find((c) => c.id === prev.id);
+            const match = ordered.find((c) => c.id === prev.id);
             if (match) return match;
           }
-          return finalList[0] || null;
+          return shouldPrioritizeMain ? findOpeningChannel(ordered) : ordered[0] || null;
         });
-        if (finalList.length === 0) {
+        if (ordered.length === 0) {
           setError('Nenhum canal disponível nesta fonte no momento.');
         } else {
           setError(null);
