@@ -13,7 +13,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  PanelLeft,
   ExternalLink,
   Activity,
   Database,
@@ -38,8 +37,6 @@ interface VideoPlayerProps {
   isLive?: boolean;
   onPrevChannel?: () => void;
   onNextChannel?: () => void;
-  onToggleGuide?: () => void;
-  isGuideOpen?: boolean;
 }
 
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({
@@ -48,8 +45,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   isLive = true,
   onPrevChannel,
   onNextChannel,
-  onToggleGuide,
-  isGuideOpen,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -775,24 +770,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             )}
           </div>
 
-          {/* Direita: Guia, Seletor de Fontes, Fullscreen */}
+          {/* Direita: Seletor de Fontes, Fullscreen */}
           <div className="flex items-center gap-1.5 relative">
-            {onToggleGuide && (
-              <button
-                type="button"
-                onClick={onToggleGuide}
-                title="Alternar guia de canais (G)"
-                className={`hidden lg:flex h-9 px-3 rounded-xl border text-xs font-semibold items-center gap-1.5 transition-all active:scale-95 ${
-                  isGuideOpen
-                    ? 'bg-red-600 border-red-500 text-white'
-                    : 'bg-zinc-900/90 border-white/10 text-zinc-200 hover:bg-zinc-800'
-                }`}
-              >
-                <PanelLeft className="w-3.5 h-3.5" />
-                <span>Guia</span>
-              </button>
-            )}
-
             {playableSources.length > 0 && (
               <div className="relative">
                 <button

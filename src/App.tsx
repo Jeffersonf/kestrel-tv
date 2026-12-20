@@ -67,7 +67,6 @@ export function App() {
   const handleSelectChannel = useCallback((ch: Channel) => {
     hasUserSelectedRef.current = true;
     setSelectedChannel(ch);
-    storageService.setLastChannelId(ch.id);
   }, []);
 
   const handleToggleFavorite = useCallback((channelId: string) => {

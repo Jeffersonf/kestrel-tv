@@ -18,11 +18,9 @@ import {
   List,
   Maximize2,
 } from 'lucide-react';
+import type { Channel } from '../../types';
 import { privateAuthService } from '../../services/privateAuthService';
-import {
-  privateCatalogService,
-  type PrivateChannel,
-} from '../../services/privateCatalogService';
+import { privateCatalogService } from '../../services/privateCatalogService';
 import { saimoVodService } from '../../services/saimoVodService';
 import {
   PRIVATE_INDIVIDUAL_SOURCE_PACKS,
@@ -61,8 +59,8 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
     privateSourcesStorage.getDisabledSourceIds()
   );
   const [activePackId, setActivePackId] = useState<string>('all');
-  const [channels, setChannels] = useState<PrivateChannel[]>([]);
-  const [selectedChannel, setSelectedChannel] = useState<PrivateChannel | null>(null);
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -779,7 +777,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
                       channelNumber={ch.number || idx + 1}
                       cardIndex={idx}
                       isSelected={activeChannel?.id === ch.id}
-                      onSelect={(c) => setSelectedChannel(c as PrivateChannel)}
+                      onSelect={setSelectedChannel}
                     />
                   ))}
                 </div>

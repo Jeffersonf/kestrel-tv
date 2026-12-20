@@ -3,15 +3,10 @@ import { scoreSource } from './catalogService';
 import { storageService } from './storageService';
 import { proxyService } from './proxyService';
 
-export interface PrivateChannel extends Channel {
-  requiresProxy?: boolean;
-}
-
 export interface PrivatePlaylistResult {
   url: string;
-  channels: PrivateChannel[];
+  channels: Channel[];
   totalSources: number;
-  proxyNeededCount: number;
   loadedAt: number;
 }
 
@@ -55,41 +50,19 @@ function isValidPrivateSource(
   return true;
 }
 
-function sourceNeedsProxy(src: ChannelSource, isHttpsPage: boolean, hasCustomProxy: boolean): boolean {
-  if (hasCustomProxy) return false;
-  if (src.referer || src.agent) return true;
-  if (isHttpsPage && src.url.toLowerCase().startsWith('http://')) return true;
-  return false;
-}
-
 export interface ParsePrivateOptions {
-  isHttpsPage?: boolean;
   hasCustomProxy?: boolean;
 }
 
-function getRuntimeContext(options?: ParsePrivateOptions): {
-  isHttpsPage: boolean;
-  hasCustomProxy: boolean;
-} {
-  const hasCustomProxy =
-    options?.hasCustomProxy !== undefined
-      ? options.hasCustomProxy
-      : (() => {
-          const settings = storageService.getSettings();
-          return Boolean(settings.useProxy && settings.proxyUrl?.trim());
-        })();
-  const isHttpsPage =
-    options?.isHttpsPage ??
-    (typeof window !== 'undefined' && window.location.protocol === 'https:');
-  return { isHttpsPage, hasCustomProxy };
+function getHasCustomProxy(options?: ParsePrivateOptions): boolean {
+  if (options?.hasCustomProxy !== undefined) return options.hasCustomProxy;
+  const settings = storageService.getSettings();
+  return Boolean(settings.useProxy && settings.proxyUrl?.trim());
 }
 
-function finalizePrivateChannels(
-  rawList: Channel[],
-  options?: ParsePrivateOptions
-): PrivateChannel[] {
-  const { isHttpsPage, hasCustomProxy } = getRuntimeContext(options);
-  const result: PrivateChannel[] = [];
+function finalizePrivateChannels(rawList: Channel[], options?: ParsePrivateOptions): Channel[] {
+  const hasCustomProxy = getHasCustomProxy(options);
+  const result: Channel[] = [];
 
   for (const ch of rawList) {
     const seen = new Set<string>();
@@ -112,20 +85,18 @@ function finalizePrivateChannels(
     if (valid.length === 0) continue;
 
     valid.sort((a, b) => scoreSource(b.url) - scoreSource(a.url));
-    const hasDirectPlayable = valid.some((s) => !sourceNeedsProxy(s, isHttpsPage, hasCustomProxy));
 
     result.push({
       ...ch,
       number: result.length + 1,
       sources: valid,
-      requiresProxy: !hasDirectPlayable,
     });
   }
 
   return result;
 }
 
-function parsePrivateM3u(text: string, options?: ParsePrivateOptions): PrivateChannel[] {
+function parsePrivateM3u(text: string, options?: ParsePrivateOptions): Channel[] {
   const channels: Channel[] = [];
   const byKey = new Map<string, Channel>();
   let meta: { name: string; logo: string; category: string; referer?: string; agent?: string } | null =
@@ -178,7 +149,7 @@ function parsePrivateM3u(text: string, options?: ParsePrivateOptions): PrivateCh
   return finalizePrivateChannels(channels, options);
 }
 
-function parsePrivateCatalogTxt(text: string, options?: ParsePrivateOptions): PrivateChannel[] {
+function parsePrivateCatalogTxt(text: string, options?: ParsePrivateOptions): Channel[] {
   const channels: Channel[] = [];
   let currentChannel: Partial<Channel> | null = null;
   let currentSource: (Partial<ChannelSource> & { clearKey?: string }) | null = null;
@@ -247,10 +218,7 @@ function parsePrivateCatalogTxt(text: string, options?: ParsePrivateOptions): Pr
 /**
  * Faz parsing de listas .m3u/.m3u8 ou catalogo.txt sem bloquear conteúdo +18.
  */
-export function parsePrivatePlaylist(
-  text: string,
-  options?: ParsePrivateOptions
-): PrivateChannel[] {
+export function parsePrivatePlaylist(text: string, options?: ParsePrivateOptions): Channel[] {
   const trimmed = text.replace(/^\uFEFF/, '').trimStart();
   if (trimmed.startsWith('#EXTM3U') || trimmed.includes('#EXTINF:')) {
     return parsePrivateM3u(trimmed, options);
@@ -304,20 +272,16 @@ function normalizeChannelKey(name: string): string {
 /**
  * Unifica múltiplas listas privadas mesclando fontes de canais com mesmo nome.
  */
-export function mergePrivateChannelLists(
-  lists: PrivateChannel[][],
-  options?: ParsePrivateOptions
-): PrivateChannel[] {
-  const { isHttpsPage, hasCustomProxy } = getRuntimeContext(options);
-  const byKey = new Map<string, PrivateChannel>();
-  const merged: PrivateChannel[] = [];
+export function mergePrivateChannelLists(lists: Channel[][]): Channel[] {
+  const byKey = new Map<string, Channel>();
+  const merged: Channel[] = [];
 
   for (const list of lists) {
     for (const ch of list) {
       const key = normalizeChannelKey(ch.name) || ch.id;
       const existing = byKey.get(key);
       if (!existing) {
-        const clone: PrivateChannel = {
+        const clone: Channel = {
           ...ch,
           id: `priv_${merged.length + 1}_${key.slice(0, 32)}`,
           sources: [...ch.sources],
@@ -339,11 +303,9 @@ export function mergePrivateChannelLists(
 
   return merged.map((ch, idx) => {
     ch.sources.sort((a, b) => scoreSource(b.url) - scoreSource(a.url));
-    const hasDirect = ch.sources.some((s) => !sourceNeedsProxy(s, isHttpsPage, hasCustomProxy));
     return {
       ...ch,
       number: idx + 1,
-      requiresProxy: !hasDirect,
     };
   });
 }
@@ -385,7 +347,6 @@ export const privateCatalogService = {
       url: cleanUrl,
       channels,
       totalSources: channels.reduce((sum, ch) => sum + ch.sources.length, 0),
-      proxyNeededCount: channels.filter((ch) => ch.requiresProxy).length,
       loadedAt: Date.now(),
     };
 
@@ -397,13 +358,13 @@ export const privateCatalogService = {
     urls: string[],
     options?: {
       forceRefresh?: boolean;
-      onProgress?: (channels: PrivateChannel[], completed: number, total: number) => void;
+      onProgress?: (channels: Channel[], completed: number, total: number) => void;
     }
-  ): Promise<PrivateChannel[]> {
+  ): Promise<Channel[]> {
     const cleanUrls = urls.map((u) => u.trim()).filter(Boolean);
     if (cleanUrls.length === 0) return [];
 
-    const resultsByIdx: (PrivateChannel[] | null)[] = cleanUrls.map(() => null);
+    const resultsByIdx: (Channel[] | null)[] = cleanUrls.map(() => null);
     let completed = 0;
 
     await Promise.all(
@@ -417,7 +378,7 @@ export const privateCatalogService = {
           completed += 1;
           if (options?.onProgress) {
             const loadedLists = resultsByIdx.filter(
-              (item): item is PrivateChannel[] => item !== null && item.length > 0
+              (item): item is Channel[] => item !== null && item.length > 0
             );
             options.onProgress(mergePrivateChannelLists(loadedLists), completed, cleanUrls.length);
           }
@@ -426,7 +387,7 @@ export const privateCatalogService = {
     );
 
     const finalLists = resultsByIdx.filter(
-      (item): item is PrivateChannel[] => item !== null && item.length > 0
+      (item): item is Channel[] => item !== null && item.length > 0
     );
     return mergePrivateChannelLists(finalLists);
   },

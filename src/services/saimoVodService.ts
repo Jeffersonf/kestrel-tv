@@ -69,14 +69,6 @@ function isDeadVodUrl(url: string): boolean {
   }
 }
 
-function scoreVodUrl(url: string): number {
-  if (isDeadVodUrl(url)) return -100;
-  const lower = url.toLowerCase();
-  if (lower.startsWith('https://')) return 100;
-  if (lower.includes('dbonline')) return 60;
-  return 40;
-}
-
 export function inferVodLetter(title: string): string {
   const first = title
     .trim()
@@ -130,8 +122,6 @@ function buildRankedVodSources(rawTokens: string[], bases: Record<number, string
     seen.add(url);
     resolved.push(url);
   }
-
-  resolved.sort((a, b) => scoreVodUrl(b) - scoreVodUrl(a));
 
   return resolved.map((url, idx) => ({
     url,

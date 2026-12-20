@@ -22,10 +22,7 @@ http://198.51.100.10:8080/live/sport.m3u8
 #EXTINF:-1 group-title="Esportes",Canal Morto
 https://desativado.invalid/dead.m3u8`;
 
-    const channels = parsePrivatePlaylist(sampleM3u, {
-      isHttpsPage: true,
-      hasCustomProxy: false,
-    });
+    const channels = parsePrivatePlaylist(sampleM3u, { hasCustomProxy: false });
 
     expect(channels).toHaveLength(1);
     expect(channels[0].name).toBe('Sexy Hot HD');
@@ -45,15 +42,12 @@ categoria: TV Aberta
 fonte: http://legacy.example.com/globo.m3u8
 fonte: https://cdn.example.com/globo.m3u8`;
 
-    const channels = parsePrivatePlaylist(sampleTxt, {
-      isHttpsPage: true,
-      hasCustomProxy: false,
-    });
+    const channels = parsePrivatePlaylist(sampleTxt, { hasCustomProxy: false });
 
     expect(channels).toHaveLength(2);
     expect(channels[0].name).toBe('Playboy TV');
+    expect(channels[1].sources).toHaveLength(1);
     expect(channels[1].sources[0].url).toBe('https://cdn.example.com/globo.m3u8');
-    expect(channels[1].requiresProxy).toBe(false);
   });
 
   it('decompresses gzipped .m3u8.gz payloads natively', async () => {
@@ -63,7 +57,7 @@ fonte: https://cdn.example.com/globo.m3u8`;
     const text = await decompressIfGzip(compressed, 'https://example.com/Canais.m3u8.gz');
     expect(text).toContain('Band News');
 
-    const channels = parsePrivatePlaylist(text, { isHttpsPage: true, hasCustomProxy: false });
+    const channels = parsePrivatePlaylist(text, { hasCustomProxy: false });
     expect(channels).toHaveLength(1);
     expect(channels[0].name).toBe('Band News');
   });
@@ -71,17 +65,14 @@ fonte: https://cdn.example.com/globo.m3u8`;
   it('merges duplicate HTTPS channels across multiple sources and discards HTTP streams', () => {
     const listA = parsePrivatePlaylist(
       '#EXTM3U\n#EXTINF:-1 group-title="TV Aberta",Globo SP\nhttps://cdn1.example.com/globo.m3u8\n#EXTINF:-1 group-title="TV Aberta",Somente HTTP\nhttp://legacy.example.com/onlyhttp.m3u8',
-      { isHttpsPage: true, hasCustomProxy: false }
+      { hasCustomProxy: false }
     );
     const listB = parsePrivatePlaylist(
       '#EXTM3U\n#EXTINF:-1 tvg-logo="https://img.test/g.png" group-title="Abertos",Globo SP\nhttps://cdn2.example.com/globo.m3u8\n#EXTINF:-1 group-title="Esportes",ESPN\nhttps://cdn.example.com/espn.m3u8',
-      { isHttpsPage: true, hasCustomProxy: false }
+      { hasCustomProxy: false }
     );
 
-    const merged = mergePrivateChannelLists([listA, listB], {
-      isHttpsPage: true,
-      hasCustomProxy: false,
-    });
+    const merged = mergePrivateChannelLists([listA, listB]);
 
     expect(merged).toHaveLength(2);
     expect(merged[0].name).toBe('Globo SP');

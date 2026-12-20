@@ -10,9 +10,8 @@ export function usePwaInstall() {
   const [isInstalled, setIsInstalled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return (
-      (window.navigator as any).standalone === true ||
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window as any).Capacitor !== undefined
+      (window.navigator as { standalone?: boolean }).standalone === true ||
+      window.matchMedia('(display-mode: standalone)').matches
     );
   });
 
@@ -51,8 +50,7 @@ export function usePwaInstall() {
 
   return {
     isInstallable: !!deferredPrompt || !isInstalled,
-    hasNativePrompt: !!deferredPrompt,
     isInstalled,
-    promptInstall
+    promptInstall,
   };
 }

@@ -1,5 +1,5 @@
 // kestrelTV Service Worker - Network-First para HTML + Cache para assets com hash
-const CACHE_NAME = 'kestrel-tv-shell-v6';
+const CACHE_NAME = 'kestrel-tv-shell-v7';
 const STATIC_ASSETS = [
   './manifest.json',
   './icons/icon-192.png',
@@ -36,6 +36,7 @@ self.addEventListener('fetch', (event) => {
     event.request.method !== 'GET' ||
     url.includes('.m3u8') ||
     url.includes('.m3u') ||
+    url.includes('.gz') ||
     url.includes('.ts') ||
     url.includes('catalogo.txt') ||
     url.includes('epg.json') ||
