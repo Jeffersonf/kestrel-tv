@@ -65,7 +65,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                   key={id}
                   type="button"
                   onClick={() => onTabChange(id)}
-                  className={`h-9 px-3.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all active:scale-95 ${
+                  className={`h-9 px-3.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
                     active
                       ? 'bg-red-600 text-white shadow-sm shadow-red-600/20'
                       : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80'

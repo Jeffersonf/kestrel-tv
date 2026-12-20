@@ -41,7 +41,7 @@ interface PrivateAreaViewProps {
   onUnlockChange: (unlocked: boolean) => void;
 }
 
-const FEATURED_CARDS_LIMIT = 18;
+const FEATURED_CARDS_LIMIT = 20;
 const RENDER_CHUNK = 300;
 
 function normalizeText(text: string): string {
@@ -338,7 +338,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
   return (
     <div className="flex-1 min-h-0 w-full max-w-[1600px] mx-auto lg:px-5 lg:py-4 flex flex-col lg:flex-row lg:gap-5 overflow-hidden">
       {/* Player compacto SEMPRE fixo (topo no mobile, esquerda na TV/Desktop) */}
-      <div className="shrink-0 lg:w-[45%] xl:w-[46%] min-w-0 flex flex-col bg-[#09090b]">
+      <div className="shrink-0 lg:w-[48%] xl:w-[49%] min-w-0 flex flex-col bg-[#09090b]">
         <div className="shrink-0 w-full bg-black lg:bg-transparent">
           <div className="w-full max-w-[320px] sm:max-w-[440px] lg:max-w-full mx-auto">
             {activeChannel ? (
@@ -727,7 +727,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5">
+                <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5 gap-2">
                   {featuredChannels.map((ch, idx) => (
                     <ChannelCard
                       key={ch.id}

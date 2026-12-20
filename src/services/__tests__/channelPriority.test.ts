@@ -40,6 +40,12 @@ describe('channelPriority', () => {
     ]);
     expect(sorted[0].id).toBe(OPENING_CHANNEL_ID);
     expect(sorted[0].number).toBe(1);
+    expect(sorted[0].logo).toContain('tv-logo/tv-logos/main/countries/brazil/globo-br.png');
+    expect(sorted[1].logo).toContain('sbt-br.png');
+    expect(sorted[2].logo).toContain('record-br.png');
+    expect(sorted[3].logo).toContain('band-br.png');
+    expect(sorted[4].logo).toContain('cnn-brasil-br.png');
+    expect(sorted[5].logo).toContain('espn-us.png');
     expect(findOpeningChannel(sorted)?.id).toBe(OPENING_CHANNEL_ID);
   });
 
