@@ -4,6 +4,7 @@ const TV_LOGO_BR = 'https://raw.githubusercontent.com/tv-logo/tv-logos/main/coun
 const TV_LOGO_US = 'https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/united-states';
 
 export const OPENING_CHANNEL_ID = 'globo_sp';
+export const SOROCABA_CHANNEL_ID = 'globo_tv_tem_sorocaba';
 
 /**
  * Logos oficiais coloridas em alta resolução (tv-logo/tv-logos) para os principais canais brasileiros.
@@ -88,6 +89,21 @@ export const DEFAULT_OPENING_CHANNEL: Channel = {
   ],
 };
 
+export const DEFAULT_SOROCABA_CHANNEL: Channel = {
+  id: SOROCABA_CHANNEL_ID,
+  number: 2,
+  name: 'Globo TV Tem Sorocaba',
+  category: 'TV Aberta',
+  logo: `${TV_LOGO_BR}/globo-br.png`,
+  sources: [
+    {
+      url: 'https://live.lixe.net/hls/g3/Globo%20Sorocaba%20TV/index.m3u8',
+      name: 'TV TEM Sorocaba HD',
+      quality: 'HD',
+    },
+  ],
+};
+
 function normalizeChannelName(name: string): string {
   return name
     .normalize('NFD')
@@ -112,27 +128,38 @@ export function isOpeningGloboSpChannel(name: string): boolean {
   return n === 'globo sp' || n === 'tv globo sp' || n === 'globo sao paulo';
 }
 
+export function isSorocabaChannel(name: string): boolean {
+  const n = normalizeChannelName(name);
+  return (
+    n === 'globo tv tem sorocaba' ||
+    n === 'tv tem sorocaba' ||
+    n === 'globo sorocaba' ||
+    (n.includes('sorocaba') && (n.includes('globo') || n.includes('tv tem')))
+  );
+}
+
 /**
  * Ordem curada dos principais canais brasileiros distintos para os cards ao lado do player.
  */
 const MAIN_CHANNEL_PRIORITY: string[][] = [
   ['globo sp', 'tv globo sp', 'globo sao paulo'],
+  ['globo tv tem sorocaba', 'tv tem sorocaba', 'globo sorocaba'],
   ['sbt'],
   ['record'],
   ['band'],
   ['redetv', 'rede tv'],
   ['tv cultura', 'cultura'],
-  ['tv brasil'],
   ['globonews', 'globo news'],
   ['cnn brasil'],
   ['band news', 'bandnews'],
+  ['sportv'],
+  ['espn'],
+  ['tv brasil'],
   ['sbt news'],
   ['record news'],
   ['jovem pan news'],
-  ['sportv'],
   ['sportv 2'],
   ['sportv 3'],
-  ['espn'],
   ['espn 2'],
   ['espn 4'],
   ['espn 5'],
@@ -152,7 +179,6 @@ const MAIN_CHANNEL_PRIORITY: string[][] = [
   ['record sp'],
   ['band sp'],
   ['globo rj'],
-  ['globo tv tem sorocaba', 'tv tem sorocaba', 'globo sorocaba'],
 ];
 
 function getMainPriorityRank(name: string): number {
@@ -170,6 +196,7 @@ function getMainPriorityRank(name: string): number {
  */
 export function prioritizeMainChannels<T extends Channel>(channels: T[]): T[] {
   let openingChannel: T | null = null;
+  let sorocabaChannel: T | null = null;
   const rest: T[] = [];
 
   for (const ch of channels) {
@@ -201,6 +228,29 @@ export function prioritizeMainChannels<T extends Channel>(channels: T[]): T[] {
           }
         }
       }
+    } else if (isSorocabaChannel(withRealLogo.name)) {
+      if (!sorocabaChannel) {
+        const mergedSources = [...withRealLogo.sources];
+        for (const fallbackSrc of DEFAULT_SOROCABA_CHANNEL.sources) {
+          if (!mergedSources.some((s) => s.url === fallbackSrc.url)) {
+            mergedSources.push(fallbackSrc);
+          }
+        }
+        sorocabaChannel = {
+          ...withRealLogo,
+          id: SOROCABA_CHANNEL_ID,
+          name: 'Globo TV Tem Sorocaba',
+          category: withRealLogo.category || 'TV Aberta',
+          logo: DEFAULT_SOROCABA_CHANNEL.logo,
+          sources: mergedSources,
+        };
+      } else {
+        for (const src of withRealLogo.sources) {
+          if (!sorocabaChannel.sources.some((s) => s.url === src.url)) {
+            sorocabaChannel.sources.push(src);
+          }
+        }
+      }
     } else {
       rest.push(withRealLogo);
     }
@@ -210,6 +260,13 @@ export function prioritizeMainChannels<T extends Channel>(channels: T[]): T[] {
     openingChannel = {
       ...DEFAULT_OPENING_CHANNEL,
       sources: [...DEFAULT_OPENING_CHANNEL.sources],
+    } as T;
+  }
+
+  if (!sorocabaChannel) {
+    sorocabaChannel = {
+      ...DEFAULT_SOROCABA_CHANNEL,
+      sources: [...DEFAULT_SOROCABA_CHANNEL.sources],
     } as T;
   }
 
@@ -224,7 +281,7 @@ export function prioritizeMainChannels<T extends Channel>(channels: T[]): T[] {
     return a.originalIndex - b.originalIndex;
   });
 
-  const combined: T[] = [openingChannel, ...indexedRest.map((item) => item.ch)];
+  const combined: T[] = [openingChannel, sorocabaChannel, ...indexedRest.map((item) => item.ch)];
 
   return combined.map((ch, idx) => ({
     ...ch,

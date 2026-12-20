@@ -41,7 +41,7 @@ interface PrivateAreaViewProps {
   onUnlockChange: (unlocked: boolean) => void;
 }
 
-const FEATURED_CARDS_LIMIT = 20;
+const FEATURED_CARDS_LIMIT = 12;
 const RENDER_CHUNK = 300;
 
 function normalizeText(text: string): string {
@@ -727,7 +727,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                   {featuredChannels.map((ch, idx) => (
                     <ChannelCard
                       key={ch.id}

@@ -42,7 +42,7 @@ function formatEpoch(sec: number): string {
   });
 }
 
-const FEATURED_CARDS_LIMIT = 20;
+const FEATURED_CARDS_LIMIT = 12;
 const INITIAL_RENDER_LIMIT = 500;
 
 const CATEGORY_ORDER = [
@@ -400,7 +400,7 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
             data-channel-list="true"
             className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 pb-4 space-y-3"
           >
-            <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
               {featuredChannels.map((ch, idx) => (
                 <ChannelCard
                   key={ch.id}
