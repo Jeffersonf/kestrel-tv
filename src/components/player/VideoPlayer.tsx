@@ -16,6 +16,7 @@ import {
   PanelLeft,
   ExternalLink,
   Activity,
+  Database,
 } from 'lucide-react';
 import type { ChannelSource } from '../../types';
 import {
@@ -23,6 +24,13 @@ import {
   createProxyHlsLoader,
   createProxyFragLoader,
 } from '../../services/proxyService';
+import {
+  PLAYER_RESILIENCE,
+  buildResilientHlsConfig,
+  computeNextFailoverAction,
+  getBufferedAheadSeconds,
+  type FailoverState,
+} from '../../services/playerResilience';
 
 interface VideoPlayerProps {
   title: string;
@@ -47,11 +55,26 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const controlsTimeoutRef = useRef<number | null>(null);
-  const stallTimeoutRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+
+  // Refs de monitoramento contínuo anti-travamento
   const lastTimeRef = useRef<number>(0);
-  const consecutiveErrorsRef = useRef<number>(0);
+  const lastProgressAtRef = useRef<number>(0);
+  const playingStableSinceRef = useRef<number | null>(null);
+  const hasStartedPlayingRef = useRef<boolean>(false);
+  const softRecoveredAtRef = useRef<number>(0);
+  const userPausedRef = useRef<boolean>(false);
+  const isWaitingRetryRef = useRef<boolean>(false);
+  const mediaErrorRecoveriesRef = useRef<number>(0);
 
   const playableSources = useMemo(() => proxyService.expandSources(sources), [sources]);
+
+  const failoverRef = useRef<FailoverState>({
+    sourceIndex: 0,
+    sourceCount: playableSources.length,
+    retryInSource: 0,
+    cycle: 1,
+  });
 
   const [currentSourceIndex, setCurrentSourceIndex] = useState(0);
   const [retryTick, setRetryTick] = useState(0);
@@ -63,55 +86,150 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [isLoading, setIsLoading] = useState(() => playableSources.length > 0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [reconnectCountdown, setReconnectCountdown] = useState<number | null>(null);
   const [showControls, setShowControls] = useState(true);
   const [showSourceMenu, setShowSourceMenu] = useState(false);
   const [bandwidthKbps, setBandwidthKbps] = useState(0);
+  const [bufferedSec, setBufferedSec] = useState(0);
 
   const activeSource = playableSources[currentSourceIndex] || playableSources[0];
   const displayError = !activeSource?.url
     ? 'Nenhuma fonte reproduzível disponível para este canal.'
     : errorMsg;
 
-  const clearStallTimeout = useCallback(() => {
-    if (stallTimeoutRef.current) {
-      window.clearTimeout(stallTimeoutRef.current);
-      stallTimeoutRef.current = null;
+  const clearRetryTimer = useCallback(() => {
+    if (retryTimerRef.current) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
     }
+    isWaitingRetryRef.current = false;
   }, []);
 
-  const handleNextSource = useCallback(() => {
-    if (currentSourceIndex < playableSources.length - 1) {
-      const nextIdx = currentSourceIndex + 1;
-      consecutiveErrorsRef.current = 0;
-      setIsLoading(true);
-      setErrorMsg(null);
-      setStatusNotice(`Tentando fonte ${nextIdx + 1} de ${playableSources.length}...`);
-      setCurrentSourceIndex(nextIdx);
-    } else {
-      setErrorMsg('Não foi possível conectar às fontes disponíveis para este canal.');
-      setStatusNotice(null);
-      setIsLoading(false);
-    }
-  }, [currentSourceIndex, playableSources.length]);
+  const triggerFailover = useCallback(
+    (immediateSwitch = false) => {
+      if (isWaitingRetryRef.current) return;
 
-  const scheduleStallCheck = useCallback(() => {
-    clearStallTimeout();
-    stallTimeoutRef.current = window.setTimeout(() => {
-      const video = videoRef.current;
-      if (!video) return;
-      if (video.paused || video.currentTime === lastTimeRef.current || video.readyState < 2) {
-        handleNextSource();
+      const currentState: FailoverState = {
+        ...failoverRef.current,
+        sourceIndex: currentSourceIndex,
+        sourceCount: playableSources.length,
+      };
+      const action = computeNextFailoverAction(currentState, { immediateSwitch });
+      failoverRef.current = action.nextState;
+
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
       }
-    }, 5500);
-  }, [clearStallTimeout, handleNextSource]);
 
+      if (action.type === 'retry-source') {
+        isWaitingRetryRef.current = true;
+        setIsLoading(true);
+        setErrorMsg(null);
+        setReconnectCountdown(null);
+        setStatusNotice(action.notice);
+        clearRetryTimer();
+        isWaitingRetryRef.current = true;
+        retryTimerRef.current = window.setTimeout(() => {
+          isWaitingRetryRef.current = false;
+          setRetryTick((t) => t + 1);
+        }, action.delayMs);
+        return;
+      }
+
+      if (action.type === 'switch-source') {
+        clearRetryTimer();
+        setIsLoading(true);
+        setErrorMsg(null);
+        setReconnectCountdown(null);
+        setStatusNotice(action.notice);
+        if (action.nextState.sourceIndex === currentSourceIndex) {
+          setRetryTick((t) => t + 1);
+        } else {
+          setCurrentSourceIndex(action.nextState.sourceIndex);
+        }
+        return;
+      }
+
+      // Esgotou ciclos: exibe erro com reconexão automática em contagem regressiva para TV
+      clearRetryTimer();
+      setIsLoading(false);
+      setStatusNotice(null);
+      setErrorMsg(action.message);
+      setReconnectCountdown(PLAYER_RESILIENCE.AUTO_RECONNECT_DELAY_SEC);
+    },
+    [clearRetryTimer, currentSourceIndex, playableSources.length]
+  );
+
+  // Contagem regressiva automática quando todas as fontes falham (ideal para TV sem precisar levantar)
+  useEffect(() => {
+    if (reconnectCountdown === null) return;
+    if (reconnectCountdown <= 0) {
+      const id = window.setTimeout(() => {
+        failoverRef.current = {
+          sourceIndex: 0,
+          sourceCount: playableSources.length,
+          retryInSource: 0,
+          cycle: 1,
+        };
+        setReconnectCountdown(null);
+        setErrorMsg(null);
+        setIsLoading(true);
+        setStatusNotice('Reconectando canal...');
+        setCurrentSourceIndex(0);
+        setRetryTick((t) => t + 1);
+      }, 0);
+      return () => window.clearTimeout(id);
+    }
+
+    const timer = window.setTimeout(() => {
+      setReconnectCountdown((prev) => (prev !== null ? prev - 1 : null));
+    }, 1_000);
+    return () => window.clearTimeout(timer);
+  }, [reconnectCountdown, playableSources.length]);
+
+  // Reconexão imediata quando a rede/Wi-Fi voltar
+  useEffect(() => {
+    const onOnline = () => {
+      if (errorMsg || isLoading) {
+        clearRetryTimer();
+        failoverRef.current = {
+          sourceIndex: 0,
+          sourceCount: playableSources.length,
+          retryInSource: 0,
+          cycle: 1,
+        };
+        setErrorMsg(null);
+        setReconnectCountdown(null);
+        setIsLoading(true);
+        setStatusNotice('Conexão restaurada — reconectando...');
+        setCurrentSourceIndex(0);
+        setRetryTick((t) => t + 1);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [clearRetryTimer, errorMsg, isLoading, playableSources.length]);
+
+  // Inicialização e controle do stream (HLS com buffer robusto / vídeo nativo)
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !activeSource?.url) return;
 
-    clearStallTimeout();
+    clearRetryTimer();
     lastTimeRef.current = 0;
-    consecutiveErrorsRef.current = 0;
+    lastProgressAtRef.current = Date.now();
+    playingStableSinceRef.current = null;
+    hasStartedPlayingRef.current = false;
+    softRecoveredAtRef.current = 0;
+    userPausedRef.current = false;
+    mediaErrorRecoveriesRef.current = 0;
+
+    failoverRef.current = {
+      ...failoverRef.current,
+      sourceIndex: currentSourceIndex,
+      sourceCount: playableSources.length,
+    };
 
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -121,14 +239,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     video.removeAttribute('src');
     video.load();
 
-    scheduleStallCheck();
-
     const streamUrl = activeSource.url;
     const isDirectVideo = /\.(mp4|mkv|webm|mov)(\?|$)/i.test(streamUrl);
     const isHls =
       !isDirectVideo && (streamUrl.includes('.m3u8') || streamUrl.includes('.txt') || isLive);
 
     const tryAutoPlay = () => {
+      if (userPausedRef.current) return;
       video
         .play()
         .then(() => {
@@ -147,18 +264,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     };
 
     if (isHls && Hls.isSupported()) {
-      const hlsConfig: Partial<ConstructorParameters<typeof Hls>[0]> = {
-        enableWorker: true,
-        lowLatencyMode: false,
-        backBufferLength: 30,
-        maxBufferLength: 30,
-        maxMaxBufferLength: 60,
-        liveSyncDurationCount: 3,
-        manifestLoadingTimeOut: 8000,
-        levelLoadingTimeOut: 8000,
-        fragLoadingTimeOut: 12000,
-        startFragPrefetch: true,
-      };
+      const hlsConfig = buildResilientHlsConfig(isLive);
 
       if (activeSource.isProxied) {
         hlsConfig.loader = createProxyHlsLoader(streamUrl) as any;
@@ -173,16 +279,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         setIsLoading(false);
         setStatusNotice(null);
-        consecutiveErrorsRef.current = 0;
+        lastProgressAtRef.current = Date.now();
         tryAutoPlay();
       });
 
       hls.on(Hls.Events.FRAG_LOADED, (_, data) => {
         setIsLoading(false);
         setStatusNotice(null);
-        consecutiveErrorsRef.current = 0;
-        clearStallTimeout();
-
         const stats = data?.frag?.stats;
         if (stats && stats.total > 0 && stats.loading?.end > stats.loading?.start) {
           const durationSec = (stats.loading.end - stats.loading.start) / 1000;
@@ -193,42 +296,52 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       });
 
       hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.details?.includes('LoadError') || data.details?.includes('ParsingError')) {
-          consecutiveErrorsRef.current++;
-          if (consecutiveErrorsRef.current >= 2) {
-            hls.destroy();
-            hlsRef.current = null;
-            handleNextSource();
-            return;
+        // Buraco/travamento de buffer não-fatal: tenta destravar suavemente
+        if (!data.fatal) {
+          if (
+            data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR ||
+            data.details === Hls.ErrorDetails.BUFFER_NUDGE_ON_STALL
+          ) {
+            setStatusNotice('Estabilizando buffer...');
+            if (!userPausedRef.current && video.paused) {
+              video.play().catch(() => {});
+            }
           }
+          return;
         }
 
-        if (data.fatal) {
-          switch (data.type) {
-            case Hls.ErrorTypes.NETWORK_ERROR:
-              try {
-                hls.startLoad();
-              } catch {
-                hls.destroy();
-                hlsRef.current = null;
-                handleNextSource();
-              }
-              break;
-            case Hls.ErrorTypes.MEDIA_ERROR:
-              try {
-                hls.recoverMediaError();
-              } catch {
-                hls.destroy();
-                hlsRef.current = null;
-                handleNextSource();
-              }
-              break;
-            default:
-              hls.destroy();
-              hlsRef.current = null;
-              handleNextSource();
-              break;
+        // Erros fatais: aplica recuperação ou troca de fonte automaticamente
+        switch (data.type) {
+          case Hls.ErrorTypes.MEDIA_ERROR: {
+            mediaErrorRecoveriesRef.current += 1;
+            if (mediaErrorRecoveriesRef.current === 1) {
+              setStatusNotice('Recuperando decodificação...');
+              hls.recoverMediaError();
+            } else if (mediaErrorRecoveriesRef.current === 2) {
+              setStatusNotice('Alternando codec de áudio...');
+              hls.swapAudioCodec();
+              hls.recoverMediaError();
+            } else {
+              triggerFailover(true);
+            }
+            break;
           }
+          case Hls.ErrorTypes.NETWORK_ERROR: {
+            const statusCode = data.response?.code;
+            const isHardHttpFail =
+              statusCode === 403 || statusCode === 404 || statusCode === 410 || statusCode === 451;
+            // Se manifest já falhou com 403/404/CORS na abertura, troca de fonte direto
+            const isImmediate =
+              isHardHttpFail ||
+              (!hasStartedPlayingRef.current &&
+                (data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
+                  data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT));
+            triggerFailover(isImmediate);
+            break;
+          }
+          default:
+            triggerFailover(true);
+            break;
         }
       });
     } else if (video.canPlayType('application/vnd.apple.mpegurl') && isHls) {
@@ -238,39 +351,108 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         () => {
           setIsLoading(false);
           setStatusNotice(null);
-          clearStallTimeout();
+          lastProgressAtRef.current = Date.now();
           tryAutoPlay();
         },
         { once: true }
       );
-      video.addEventListener('error', () => handleNextSource(), { once: true });
+      video.addEventListener('error', () => triggerFailover(false), { once: true });
     } else {
       video.src = streamUrl;
       video.load();
+      video.addEventListener('error', () => triggerFailover(false), { once: true });
       video
         .play()
         .then(() => {
           setIsLoading(false);
           setStatusNotice(null);
-          clearStallTimeout();
+          lastProgressAtRef.current = Date.now();
           setIsPlaying(true);
         })
         .catch(() => {
           video.muted = true;
           setIsMuted(true);
           setShowUnmuteNotice(true);
-          video.play().catch(() => handleNextSource());
+          video.play().catch(() => triggerFailover(false));
         });
     }
 
+    // Watchdog contínuo anti-travamento (monitora buffer e avanço real de tempo)
+    const watchdogId = window.setInterval(() => {
+      const v = videoRef.current;
+      if (!v || userPausedRef.current || isWaitingRetryRef.current) return;
+
+      const ahead = getBufferedAheadSeconds(v.buffered, v.currentTime);
+      setBufferedSec(Math.round(ahead));
+
+      const now = Date.now();
+      const stalledMs = now - lastProgressAtRef.current;
+
+      // Estabilizou por > 10s: zera contadores de retry/ciclo para futuras oscilações
+      if (
+        hasStartedPlayingRef.current &&
+        playingStableSinceRef.current !== null &&
+        now - playingStableSinceRef.current > 10_000
+      ) {
+        failoverRef.current.retryInSource = 0;
+        failoverRef.current.cycle = 1;
+        mediaErrorRecoveriesRef.current = 0;
+      }
+
+      // 1. Travou antes mesmo de exibir imagem
+      if (!hasStartedPlayingRef.current) {
+        if (stalledMs >= PLAYER_RESILIENCE.INITIAL_CONNECT_TIMEOUT_MS) {
+          triggerFailover(playableSources.length > 1);
+        }
+        return;
+      }
+
+      // 2. Travamento leve durante reprodução: tenta destravar sem derrubar o player
+      if (
+        stalledMs >= PLAYER_RESILIENCE.STALL_SOFT_RECOVERY_MS &&
+        now - softRecoveredAtRef.current > PLAYER_RESILIENCE.STALL_FAILOVER_MS
+      ) {
+        softRecoveredAtRef.current = now;
+        setStatusNotice('Estabilizando buffer...');
+        if (ahead > 0.5) {
+          try {
+            v.currentTime = v.currentTime + 0.25;
+          } catch {}
+        }
+        if (hlsRef.current) {
+          try {
+            hlsRef.current.startLoad();
+          } catch {}
+        }
+        if (v.paused && !userPausedRef.current) {
+          v.play().catch(() => {});
+        }
+        return;
+      }
+
+      // 3. Travou por tempo demais mesmo após recuperação leve: retry / troca de fonte
+      if (stalledMs >= PLAYER_RESILIENCE.STALL_FAILOVER_MS) {
+        triggerFailover(false);
+      }
+    }, PLAYER_RESILIENCE.WATCHDOG_INTERVAL_MS);
+
     return () => {
-      clearStallTimeout();
+      window.clearInterval(watchdogId);
+      clearRetryTimer();
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
     };
-  }, [activeSource, isLive, retryTick, clearStallTimeout, handleNextSource, scheduleStallCheck]);
+  }, [
+    activeSource,
+    currentSourceIndex,
+    isLive,
+    playableSources.length,
+    retryTick,
+    clearRetryTimer,
+    triggerFailover,
+  ]);
 
   const revealControls = useCallback(() => {
     setShowControls(true);
@@ -292,8 +474,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
+      userPausedRef.current = false;
+      lastProgressAtRef.current = Date.now();
       video.play().catch(() => {});
     } else {
+      userPausedRef.current = true;
       video.pause();
     }
     revealControls();
@@ -362,19 +547,35 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   }, [revealControls, toggleFullscreen]);
 
   const handleRetry = () => {
+    clearRetryTimer();
+    failoverRef.current = {
+      sourceIndex: 0,
+      sourceCount: playableSources.length,
+      retryInSource: 0,
+      cycle: 1,
+    };
+    setReconnectCountdown(null);
     setIsLoading(playableSources.length > 0);
     setErrorMsg(null);
-    setStatusNotice(null);
+    setStatusNotice('Reconectando canal...');
     setCurrentSourceIndex(0);
     setRetryTick((t) => t + 1);
   };
 
   const handleSelectSource = (idx: number) => {
+    clearRetryTimer();
+    failoverRef.current = {
+      sourceIndex: idx,
+      sourceCount: playableSources.length,
+      retryInSource: 0,
+      cycle: 1,
+    };
+    setReconnectCountdown(null);
     setCurrentSourceIndex(idx);
     setShowSourceMenu(false);
     setIsLoading(true);
     setErrorMsg(null);
-    setStatusNotice(null);
+    setStatusNotice(`Conectando à fonte ${idx + 1}/${playableSources.length}...`);
   };
 
   return (
@@ -389,14 +590,33 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         ref={videoRef}
         playsInline
         onClick={togglePlay}
-        onPlay={() => setIsPlaying(true)}
+        onPlay={() => {
+          setIsPlaying(true);
+          lastProgressAtRef.current = Date.now();
+        }}
         onPause={() => setIsPlaying(false)}
+        onWaiting={() => {
+          if (!userPausedRef.current && hasStartedPlayingRef.current) {
+            setStatusNotice('Carregando buffer...');
+          }
+        }}
+        onPlaying={() => {
+          setIsLoading(false);
+          setStatusNotice(null);
+          lastProgressAtRef.current = Date.now();
+        }}
         onTimeUpdate={() => {
           const v = videoRef.current;
-          if (v && v.currentTime > lastTimeRef.current) {
+          if (!v) return;
+          if (v.currentTime > lastTimeRef.current) {
             lastTimeRef.current = v.currentTime;
-            clearStallTimeout();
+            lastProgressAtRef.current = Date.now();
+            if (!hasStartedPlayingRef.current) {
+              hasStartedPlayingRef.current = true;
+              playingStableSinceRef.current = Date.now();
+            }
             setIsLoading(false);
+            setStatusNotice(null);
           }
         }}
         className="w-full h-full object-contain bg-black cursor-pointer"
@@ -414,7 +634,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         </button>
       )}
 
-      {/* Indicador de carregamento */}
+      {/* Aviso discreto de buffer / recuperação durante reprodução sem escurecer a tela inteira */}
+      {!isLoading && statusNotice && !displayError && (
+        <div className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-xl bg-zinc-950/85 backdrop-blur-md border border-white/10 text-[11px] font-medium text-zinc-200 flex items-center gap-2 pointer-events-none">
+          <div className="w-3 h-3 rounded-full border-2 border-zinc-600 border-t-red-500 animate-spin" />
+          <span>{statusNotice}</span>
+        </div>
+      )}
+
+      {/* Indicador de carregamento inicial / troca de fonte */}
       {isLoading && !displayError && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/60 pointer-events-none gap-2.5 px-4 text-center">
           <div className="w-8 h-8 rounded-full border-2 border-zinc-700 border-t-red-600 animate-spin" />
@@ -424,13 +652,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         </div>
       )}
 
-      {/* Estado de erro com opções claras */}
+      {/* Estado de erro com reconexão automática para TV */}
       {displayError && (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-zinc-950/95 p-5 text-center gap-3">
           <AlertCircle className="w-8 h-8 text-red-500" strokeWidth={1.75} />
           <div className="max-w-md space-y-1">
             <h4 className="text-sm font-semibold text-white">Falha na reprodução</h4>
             <p className="text-xs text-zinc-400">{displayError}</p>
+            {reconnectCountdown !== null && reconnectCountdown > 0 && (
+              <p className="text-xs font-mono text-red-400 pt-0.5 tabular-nums">
+                Reconectando automaticamente em {reconnectCountdown}s...
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
             <button
@@ -439,7 +672,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               className="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-2 transition-all active:scale-95"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Tentar novamente
+              Tentar agora
             </button>
             {activeSource?.url && (
               <a
@@ -463,7 +696,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         }`}
       >
         <div className="flex items-center justify-between gap-2">
-          {/* Esquerda: Play, Zapping CH-/CH+, Volume */}
+          {/* Esquerda: Play, Zapping CH-/CH+, Volume, Telemetria Buffer/Velocidade */}
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
@@ -517,6 +750,18 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               aria-label="Volume"
               className="hidden sm:block w-20 accent-red-600 cursor-pointer"
             />
+
+            {bufferedSec > 0 && (
+              <div
+                title="Buffer de vídeo acumulado"
+                className={`hidden md:flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-900/80 border border-white/10 text-[11px] font-mono tabular-nums ${
+                  bufferedSec >= 6 ? 'text-sky-400' : 'text-amber-400'
+                }`}
+              >
+                <Database className="w-3 h-3" />
+                <span>{bufferedSec}s</span>
+              </div>
+            )}
 
             {bandwidthKbps > 0 && (
               <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900/80 border border-white/10 text-[11px] font-mono text-emerald-400 tabular-nums">
