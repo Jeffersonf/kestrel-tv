@@ -13,6 +13,7 @@ import {
 import type { Channel } from '../../types';
 import { epgService } from '../../services/epgService';
 import { VideoPlayer } from '../player/VideoPlayer';
+import { HorizontalScrollStrip } from '../common/HorizontalScrollStrip';
 import { ChannelRow } from './ChannelRow';
 import { TvOSDBanner } from './TvOSDBanner';
 
@@ -424,7 +425,7 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
         </div>
 
         {/* Pílulas de Categorias */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-2.5 shrink-0">
+        <HorizontalScrollStrip className="pb-2.5">
           {['Todos', 'Favoritos', ...categories.map(([cat]) => cat)].map((cat) => {
             const active = selectedCategory === cat;
             return (
@@ -435,7 +436,7 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
                   setSelectedCategory(cat);
                   setShowAllRows(false);
                 }}
-                className={`h-8 px-3 rounded-xl text-xs font-medium whitespace-nowrap transition-all active:scale-95 ${
+                className={`h-8 px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-95 ${
                   active
                     ? 'bg-red-600 text-white'
                     : 'bg-zinc-900 text-zinc-400 hover:text-zinc-100 border border-white/[0.08]'
@@ -445,7 +446,7 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
               </button>
             );
           })}
-        </div>
+        </HorizontalScrollStrip>
 
         {/* Lista de Canais */}
         <div

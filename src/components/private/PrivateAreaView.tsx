@@ -33,6 +33,7 @@ import {
 import { PrivateLockScreen } from './PrivateLockScreen';
 import { SaimoVodView } from './SaimoVodView';
 import { VideoPlayer } from '../player/VideoPlayer';
+import { HorizontalScrollStrip } from '../common/HorizontalScrollStrip';
 
 interface PrivateAreaViewProps {
   isUnlocked: boolean;
@@ -715,7 +716,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
         </div>
 
         {/* Pílulas de Fontes */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-2 shrink-0">
+        <HorizontalScrollStrip className="pb-2">
           {activeSourcePacks.map((pack) => {
             const active = activePackId === pack.id;
             return (
@@ -723,7 +724,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
                 key={pack.id}
                 type="button"
                 onClick={() => handleSelectPack(pack.id)}
-                className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap inline-flex items-center gap-1 transition-all ${
+                className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap inline-flex items-center gap-1 shrink-0 transition-all ${
                   active
                     ? 'bg-red-600 text-white'
                     : pack.isAdult
@@ -736,11 +737,11 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
               </button>
             );
           })}
-        </div>
+        </HorizontalScrollStrip>
 
         {/* Pílulas de Categorias (quando há mais de 1 categoria) */}
         {categories.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-2 shrink-0">
+          <HorizontalScrollStrip className="pb-2">
             {['Todos', ...categories.slice(0, 30).map(([cat]) => cat)].map((cat) => {
               const active = selectedCategory === cat;
               return (
@@ -751,7 +752,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
                     setSelectedCategory(cat);
                     setVisibleLimit(RENDER_CHUNK);
                   }}
-                  className={`h-7 px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap transition-all ${
+                  className={`h-7 px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-all ${
                     active
                       ? 'bg-zinc-100 text-zinc-950 font-semibold'
                       : 'bg-zinc-950 text-zinc-400 hover:text-zinc-100 border border-white/[0.08]'
@@ -761,7 +762,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
                 </button>
               );
             })}
-          </div>
+          </HorizontalScrollStrip>
         )}
 
         {/* Lista de Canais (ÚNICA área rolável — o player fica sempre visível!) */}

@@ -22,6 +22,7 @@ import {
   type SaimoVodSearchEntry,
 } from '../../services/saimoVodService';
 import { VideoPlayer } from '../player/VideoPlayer';
+import { HorizontalScrollStrip } from '../common/HorizontalScrollStrip';
 
 interface SaimoVodViewProps {
   onBack: () => void;
@@ -371,13 +372,13 @@ export const SaimoVodView: React.FC<SaimoVodViewProps> = ({ onBack, onLock }) =>
 
       {/* Seletor A-Z */}
       {(subTab === 'movies' || subTab === 'series') && (
-        <div className="flex items-center gap-1 overflow-x-auto scrollbar-none pb-1">
+        <HorizontalScrollStrip className="pb-1">
           {LETTERS.map((l) => (
             <button
               key={l}
               type="button"
               onClick={() => handleSelectLetter(l)}
-              className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-semibold transition-all ${
+              className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-semibold shrink-0 transition-all ${
                 letter === l
                   ? 'bg-red-600 text-white'
                   : 'bg-zinc-900/80 text-zinc-400 border border-white/[0.08] hover:text-white'
@@ -386,7 +387,7 @@ export const SaimoVodView: React.FC<SaimoVodViewProps> = ({ onBack, onLock }) =>
               {l}
             </button>
           ))}
-        </div>
+        </HorizontalScrollStrip>
       )}
 
       {/* Loading */}
