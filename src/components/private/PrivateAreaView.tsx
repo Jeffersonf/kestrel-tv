@@ -16,6 +16,7 @@ import {
   RotateCcw,
   LayoutGrid,
   List,
+  Maximize2,
 } from 'lucide-react';
 import { privateAuthService } from '../../services/privateAuthService';
 import {
@@ -327,6 +328,38 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
     setSelectedChannel(filteredChannels[nextIdx]);
   }, [currentIdx, filteredChannels]);
 
+  const handleToggleFullscreen = useCallback(() => {
+    const el = document.querySelector<HTMLElement>('[data-player-container="true"]');
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      el.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  const handleCardGridKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-tv-card]');
+    if (!target) return;
+    const idx = Number(target.dataset.tvCard);
+    if (Number.isNaN(idx)) return;
+
+    const cols = 3;
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = idx + 1;
+    else if (e.key === 'ArrowLeft') nextIdx = idx - 1;
+    else if (e.key === 'ArrowDown') nextIdx = idx + cols;
+    else if (e.key === 'ArrowUp') nextIdx = idx - cols;
+
+    if (nextIdx >= 0) {
+      const nextEl = e.currentTarget.querySelector<HTMLElement>(`[data-tv-card="${nextIdx}"]`);
+      if (nextEl) {
+        e.preventDefault();
+        nextEl.focus();
+      }
+    }
+  }, []);
+
   if (!isUnlocked) {
     return <PrivateLockScreen onUnlocked={handleUnlocked} />;
   }
@@ -336,9 +369,9 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
   }
 
   return (
-    <div className="flex-1 min-h-0 w-full max-w-[1600px] mx-auto lg:px-5 lg:py-4 flex flex-col lg:flex-row lg:gap-5 overflow-hidden">
-      {/* Player compacto SEMPRE fixo (topo no mobile, esquerda na TV/Desktop) */}
-      <div className="shrink-0 lg:w-[48%] xl:w-[49%] min-w-0 flex flex-col bg-[#09090b]">
+    <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto lg:px-6 lg:py-4 flex flex-col lg:flex-row lg:items-stretch lg:gap-6 overflow-hidden">
+      {/* Palco Principal do Player TV Privado (SEMPRE fixo: topo no mobile, esquerda ~58% na TV/Desktop) */}
+      <div className="shrink-0 lg:w-[58%] xl:w-[60%] min-w-0 flex flex-col lg:justify-center bg-[#09090b] lg:bg-transparent">
         <div className="shrink-0 w-full bg-black lg:bg-transparent">
           <div className="w-full max-w-[320px] sm:max-w-[440px] lg:max-w-full mx-auto">
             {activeChannel ? (
@@ -370,21 +403,21 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
           </div>
         </div>
 
-        {/* Barra compacta do canal atual + controles rápidos */}
-        <div className="px-3 sm:px-4 lg:px-0 py-2 lg:pt-3 border-b lg:border-b-0 border-white/[0.08] bg-[#09090b] shrink-0">
-          <div className="lg:bg-zinc-900/70 lg:border lg:border-white/[0.08] lg:rounded-2xl lg:p-3.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0 flex-1">
+        {/* Barra do canal atual + controles rápidos de TV */}
+        <div className="px-3 sm:px-4 lg:px-0 py-2 lg:pt-3.5 border-b lg:border-b-0 border-white/[0.08] bg-[#09090b] lg:bg-transparent shrink-0">
+          <div className="lg:bg-zinc-900/75 lg:border lg:border-white/[0.09] lg:rounded-2xl lg:p-4 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               {activeChannel && (
                 <>
-                  <span className="px-2 py-0.5 rounded-md bg-red-600/15 border border-red-600/30 text-red-400 font-mono font-bold text-[11px] tabular-nums shrink-0">
+                  <span className="px-2 py-0.5 lg:px-2.5 lg:py-1 rounded-lg bg-red-600/20 border border-red-500/40 text-red-400 font-mono font-bold text-[11px] lg:text-xs tabular-nums shrink-0">
                     CH {String(activeChannel.number || currentIdx + 1).padStart(3, '0')}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <h1 className="text-xs sm:text-sm font-bold tracking-tight text-white truncate">
+                      <h1 className="text-xs sm:text-sm lg:text-lg font-bold tracking-tight text-white truncate">
                         {activeChannel.name}
                       </h1>
-                      <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-zinc-800/80 text-[10px] font-medium text-zinc-300 shrink-0">
+                      <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-zinc-800/80 text-[10px] lg:text-[11px] font-medium text-zinc-300 shrink-0">
                         {activeChannel.category}
                       </span>
                     </div>
@@ -393,30 +426,39 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handlePrev}
                 disabled={filteredChannels.length === 0}
-                className="h-8 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-xs font-semibold text-zinc-200 flex items-center gap-0.5 disabled:opacity-40"
+                className="h-8 lg:h-9 px-2.5 lg:px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.09] text-xs font-semibold text-zinc-200 flex items-center gap-0.5 disabled:opacity-40"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-4 h-4" />
                 <span className="hidden sm:inline">CH-</span>
               </button>
               <button
                 type="button"
                 onClick={handleNext}
                 disabled={filteredChannels.length === 0}
-                className="h-8 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-xs font-semibold text-zinc-200 flex items-center gap-0.5 disabled:opacity-40"
+                className="h-8 lg:h-9 px-2.5 lg:px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.09] text-xs font-semibold text-zinc-200 flex items-center gap-0.5 disabled:opacity-40"
               >
                 <span className="hidden sm:inline">CH+</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleFullscreen}
+                title="Tela cheia (F)"
+                className="hidden lg:inline-flex h-9 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-white/[0.09] text-xs font-semibold text-zinc-100 items-center gap-1.5"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Tela cheia</span>
               </button>
               <button
                 type="button"
                 onClick={handleLock}
                 title="Trancar área privada"
-                className="h-8 px-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white flex items-center gap-1"
+                className="h-8 lg:h-9 px-2.5 lg:px-3 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-white flex items-center gap-1"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Trancar</span>
@@ -426,8 +468,9 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
         </div>
       </div>
 
-      {/* Painel de Canais Privados: Cards por padrão + Botão "Ver todos" */}
-      <aside className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden bg-zinc-950 lg:bg-zinc-900/50 lg:border lg:border-white/[0.08] lg:rounded-2xl px-3 sm:px-4 lg:p-4 pt-2.5">
+      {/* Painel Lateral TV Privado: Grade 3×4 + Botão "Ver todos" */}
+      <aside className="flex-1 min-h-0 min-w-0 flex flex-col lg:justify-center overflow-hidden bg-zinc-950 lg:bg-transparent px-3 sm:px-4 lg:p-0 pt-2.5">
+        <div className="flex-1 min-h-0 lg:flex-none lg:max-h-full flex flex-col overflow-hidden lg:bg-zinc-900/55 lg:border lg:border-white/[0.09] lg:rounded-2xl lg:p-4">
         {/* Cabeçalho + ações + botão Ver todos */}
         <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -710,11 +753,12 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
           })}
         </HorizontalScrollStrip>
 
-        {/* MODO 1: CARDS DOS PRINCIPAIS CANAIS */}
+        {/* MODO 1: GRADE 3×4 DOS PRINCIPAIS CANAIS */}
         {!showAllList ? (
           <div
             data-channel-list="true"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 pb-4 space-y-3"
+            onKeyDown={handleCardGridKeyDown}
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 pb-4 lg:pb-0 space-y-3"
           >
             {loading && channels.length === 0 ? (
               <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-zinc-400">
@@ -727,12 +771,13 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
                   {featuredChannels.map((ch, idx) => (
                     <ChannelCard
                       key={ch.id}
                       channel={ch}
                       channelNumber={ch.number || idx + 1}
+                      cardIndex={idx}
                       isSelected={activeChannel?.id === ch.id}
                       onSelect={(c) => setSelectedChannel(c as PrivateChannel)}
                     />
@@ -875,6 +920,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
             </div>
           </>
         )}
+        </div>
       </aside>
     </div>
   );

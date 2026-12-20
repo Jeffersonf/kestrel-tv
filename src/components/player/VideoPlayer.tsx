@@ -320,7 +320,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     if (val > 0) setShowUnmuteNotice(false);
   };
 
-  const toggleFullscreen = async () => {
+  const toggleFullscreen = useCallback(async () => {
     const el = containerRef.current;
     if (!el) return;
     try {
@@ -331,7 +331,35 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       }
     } catch {}
     revealControls();
-  };
+  }, [revealControls]);
+
+  // Atalhos de TV no player: F (Tela cheia) e M (Mudo)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        void toggleFullscreen();
+      } else if (e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        const video = videoRef.current;
+        if (!video) return;
+        const nextMuted = !video.muted;
+        video.muted = nextMuted;
+        setIsMuted(nextMuted);
+        if (!nextMuted && video.volume === 0) {
+          video.volume = 1;
+          setVolume(1);
+        }
+        if (!nextMuted) setShowUnmuteNotice(false);
+        revealControls();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [revealControls, toggleFullscreen]);
 
   const handleRetry = () => {
     setIsLoading(playableSources.length > 0);
@@ -352,9 +380,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   return (
     <div
       ref={containerRef}
+      data-player-container="true"
       onMouseMove={revealControls}
       onTouchStart={revealControls}
-      className="relative w-full aspect-video bg-black rounded-none lg:rounded-2xl overflow-hidden border-b lg:border border-white/[0.08] select-none group"
+      className="relative w-full aspect-video bg-black rounded-none lg:rounded-2xl overflow-hidden border-b lg:border border-white/[0.1] lg:shadow-2xl lg:shadow-black/80 select-none group"
     >
       <video
         ref={videoRef}

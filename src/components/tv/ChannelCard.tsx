@@ -5,6 +5,7 @@ import type { Channel } from '../../types';
 interface ChannelCardProps {
   channel: Channel;
   channelNumber: number;
+  cardIndex?: number;
   isSelected: boolean;
   isFavorite?: boolean;
   onSelect: (channel: Channel) => void;
@@ -14,6 +15,7 @@ interface ChannelCardProps {
 export const ChannelCard: React.FC<ChannelCardProps> = ({
   channel,
   channelNumber,
+  cardIndex,
   isSelected,
   isFavorite = false,
   onSelect,
@@ -25,6 +27,7 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({
     <div
       role="button"
       tabIndex={0}
+      data-tv-card={cardIndex !== undefined ? String(cardIndex) : undefined}
       onClick={() => onSelect(channel)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -32,15 +35,15 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({
           onSelect(channel);
         }
       }}
-      className={`group relative rounded-xl px-2 py-2 border cursor-pointer transition-all active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090b] focus-visible:scale-[1.03] focus-visible:z-10 flex flex-col items-center justify-between gap-1.5 select-none ${
+      className={`group relative rounded-xl px-2.5 py-2.5 border cursor-pointer transition-all duration-150 active:scale-[0.97] focus-visible:scale-[1.04] focus-visible:z-10 flex flex-col items-center justify-between gap-2 select-none ${
         isSelected
-          ? 'bg-red-600/18 border-red-500/80 shadow-md shadow-red-600/20'
-          : 'bg-zinc-900/80 hover:bg-zinc-800/90 border-white/[0.08] hover:border-white/25'
+          ? 'bg-gradient-to-b from-red-600/20 to-red-950/25 border-red-500/80 shadow-lg shadow-red-600/15'
+          : 'bg-zinc-900/85 hover:bg-zinc-800/95 border-white/[0.09] hover:border-white/25'
       }`}
     >
       {/* Número do canal */}
       <span
-        className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded font-mono text-[10px] font-bold leading-none tabular-nums ${
+        className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold leading-none tabular-nums ${
           isSelected ? 'bg-red-600 text-white' : 'bg-zinc-950/90 text-zinc-400'
         }`}
       >
@@ -50,10 +53,10 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({
       {/* Indicador No Ar + Favorito */}
       <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
         {isSelected && (
-          <span
-            title="No ar"
-            className="w-2 h-2 rounded-full bg-red-500 animate-pulse"
-          />
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-red-600/25 text-[9px] font-bold uppercase tracking-wider text-red-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            <span className="hidden sm:inline">No ar</span>
+          </span>
         )}
         {onToggleFavorite && (
           <button
@@ -77,25 +80,25 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({
         )}
       </div>
 
-      {/* Palco da logo real em destaque (legível na TV a distância) */}
-      <div className="w-full h-13 sm:h-14 mt-3 px-2 py-1 rounded-lg bg-white/[0.05] flex items-center justify-center">
+      {/* Palco da logo real em destaque (otimizado para leitura a distância na TV) */}
+      <div className="w-full h-14 sm:h-16 mt-3.5 px-2.5 py-1.5 rounded-lg bg-white/[0.06] flex items-center justify-center">
         {channel.logo && !logoError ? (
           <img
             src={channel.logo}
             alt={channel.name}
             loading="lazy"
             onError={() => setLogoError(true)}
-            className="max-h-full max-w-[104px] sm:max-w-[116px] w-auto h-auto object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] transition-transform group-hover:scale-105 group-focus-visible:scale-105"
+            className="max-h-full max-w-[116px] sm:max-w-[132px] w-auto h-auto object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)] transition-transform duration-150 group-hover:scale-105 group-focus-visible:scale-105"
           />
         ) : (
-          <Tv className="w-6 h-6 text-zinc-500" />
+          <Tv className="w-7 h-7 text-zinc-500" />
         )}
       </div>
 
-      {/* Nome legível a distância na TV */}
+      {/* Nome legível a 3 metros na TV */}
       <p
-        className={`w-full text-[11px] sm:text-xs font-semibold leading-tight text-center truncate px-0.5 ${
-          isSelected ? 'text-white' : 'text-zinc-200'
+        className={`w-full text-[11px] sm:text-xs xl:text-[13px] font-semibold leading-tight text-center truncate px-0.5 ${
+          isSelected ? 'text-white' : 'text-zinc-100'
         }`}
       >
         {channel.name}

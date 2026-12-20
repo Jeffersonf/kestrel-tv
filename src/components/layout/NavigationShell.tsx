@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Tv, Heart, Settings, Download, Radio, Lock, LockOpen } from 'lucide-react';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 
@@ -13,6 +13,13 @@ interface NavigationShellProps {
   children: React.ReactNode;
 }
 
+function getTimeLabel(): string {
+  return new Date().toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export const NavigationShell: React.FC<NavigationShellProps> = ({
   activeTab,
   onTabChange,
@@ -22,10 +29,26 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   children,
 }) => {
   const { isInstalled, isInstallable, promptInstall } = usePwaInstall();
+  const [clock, setClock] = useState<string>(() => getTimeLabel());
 
-  const navItems: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }>; badge?: number }[] = [
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(getTimeLabel()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const navItems: {
+    id: NavTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    badge?: number;
+  }[] = [
     { id: 'tv', label: 'Ao Vivo', icon: Tv },
-    { id: 'favorites', label: 'Favoritos', icon: Heart, badge: favoritesCount > 0 ? favoritesCount : undefined },
+    {
+      id: 'favorites',
+      label: 'Favoritos',
+      icon: Heart,
+      badge: favoritesCount > 0 ? favoritesCount : undefined,
+    },
     { id: 'private', label: 'Privado', icon: isPrivateUnlocked ? LockOpen : Lock },
     { id: 'settings', label: 'Ajustes', icon: Settings },
   ];
@@ -37,27 +60,30 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
     <div
       className={`${
         isFixedPlayerLayout ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
-      } bg-[#09090b] text-zinc-100 flex flex-col`}
+      } text-zinc-100 flex flex-col`}
     >
-      {/* Header compacto para TV / Desktop / Mobile */}
-      <header className="shrink-0 sticky top-0 z-40 h-12 lg:h-14 w-full bg-[#09090b]/95 backdrop-blur-md border-b border-white/[0.08]">
-        <div className="h-full max-w-[1600px] mx-auto px-3 sm:px-5 flex items-center justify-between gap-3">
-          {/* Marca limpa sem ruído visual */}
+      {/* Header limpo para TV / Desktop / Mobile */}
+      <header className="shrink-0 sticky top-0 z-40 h-12 lg:h-14 w-full bg-[#09090b]/90 backdrop-blur-md border-b border-white/[0.08]">
+        <div className="h-full max-w-[1720px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-3">
+          {/* Marca */}
           <button
             type="button"
             onClick={() => onTabChange('tv')}
-            className="flex items-center gap-2.5 rounded-xl px-1.5 py-1 hover:bg-white/5 transition-colors active:scale-95"
+            className="flex items-center gap-2.5 rounded-xl px-2 py-1 hover:bg-white/5 transition-colors active:scale-95"
           >
-            <div className="w-7 h-7 rounded-lg bg-red-600 flex items-center justify-center text-white shadow-sm shadow-red-600/20">
-              <Radio className="w-4 h-4" strokeWidth={2} />
+            <div className="w-7 h-7 lg:w-8 lg:h-8 rounded-lg bg-red-600 flex items-center justify-center text-white shadow-sm shadow-red-600/30">
+              <Radio className="w-4 h-4" strokeWidth={2.2} />
             </div>
-            <span className="text-base font-bold tracking-tight text-white">
+            <span className="text-base lg:text-lg font-bold tracking-tight text-white">
               kestrel<span className="text-red-500">TV</span>
             </span>
           </button>
 
-          {/* Navegação Desktop / TV */}
-          <nav className="hidden lg:flex items-center gap-1 bg-zinc-900/90 border border-white/[0.08] p-1 rounded-xl" aria-label="Navegação principal">
+          {/* Navegação TV / Desktop */}
+          <nav
+            className="hidden lg:flex items-center gap-1.5 bg-zinc-900/90 border border-white/[0.09] p-1 rounded-xl"
+            aria-label="Navegação principal"
+          >
             {navItems.map(({ id, label, icon: Icon, badge }) => {
               const active = activeTab === id;
               return (
@@ -65,17 +91,17 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                   key={id}
                   type="button"
                   onClick={() => onTabChange(id)}
-                  className={`h-9 px-3.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+                  className={`h-9 px-4 rounded-lg text-xs xl:text-sm font-semibold flex items-center gap-2 transition-all active:scale-95 ${
                     active
-                      ? 'bg-red-600 text-white shadow-sm shadow-red-600/20'
+                      ? 'bg-red-600 text-white shadow-sm shadow-red-600/30'
                       : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80'
                   }`}
                 >
-                  <Icon className="w-4 h-4" strokeWidth={1.85} />
+                  <Icon className="w-4 h-4" strokeWidth={2} />
                   <span>{label}</span>
                   {badge !== undefined && (
                     <span
-                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
+                      className={`text-[11px] font-mono px-1.5 py-0.5 rounded-md ${
                         active ? 'bg-black/25 text-white' : 'bg-zinc-800 text-zinc-300'
                       }`}
                     >
@@ -87,7 +113,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             })}
           </nav>
 
-          {/* Ações direitas (indicador discreto + instalar PWA se disponível) */}
+          {/* Status discreto + Relógio TV */}
           <div className="flex items-center gap-2">
             {!isInstalled && isInstallable && (
               <button
@@ -96,15 +122,19 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                 className="h-9 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-zinc-200 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95"
               >
                 <Download className="w-3.5 h-3.5 text-red-500" strokeWidth={2} />
-                <span className="hidden sm:inline">Instalar App</span>
+                <span className="hidden sm:inline">Instalar</span>
               </button>
             )}
 
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-900/80 border border-white/[0.08]">
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-900/85 border border-white/[0.08]">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              <span className="text-[11px] font-medium text-zinc-300 tabular-nums">
+              <span className="text-[11px] lg:text-xs font-medium text-zinc-300 tabular-nums">
                 {channelsCount} canais
               </span>
+            </div>
+
+            <div className="hidden lg:flex items-center px-3 py-1.5 rounded-xl bg-zinc-900/85 border border-white/[0.08] text-xs font-mono font-semibold text-zinc-200 tabular-nums">
+              {clock}
             </div>
           </div>
         </div>
@@ -119,7 +149,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         {children}
       </main>
 
-      {/* Barra inferior mobile (Design System: backdrop-blur-md, ícones Lucide + rótulos 10px) */}
+      {/* Barra inferior mobile */}
       <nav
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] pb-safe"
         aria-label="Navegação mobile"
