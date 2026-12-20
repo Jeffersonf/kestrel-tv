@@ -42,32 +42,44 @@ const ESPN_LEAGUES = [
   {
     key: 'bra.1',
     name: 'Brasileirão Série A',
-    keywords: ['premiere', 'sportv', 'cazetv', 'globo sp', 'record'],
-    fallbackLabel: 'Premiere / SporTV',
+    keywords: ['premiere', 'sportv', 'globo sp', 'record', 'cazetv'],
+    fallbackLabel: 'Premiere · SporTV · Globo',
+  },
+  {
+    key: 'bra.2',
+    name: 'Brasileirão Série B',
+    keywords: ['espn', 'sportv', 'band', 'redetv'],
+    fallbackLabel: 'ESPN · SporTV · Band',
   },
   {
     key: 'bra.camp.paulista',
     name: 'Paulistão',
-    keywords: ['cazetv', 'tnt', 'max', 'record', 'premiere'],
-    fallbackLabel: 'CazéTV / TNT / Record',
+    keywords: ['cazetv', 'tnt', 'record', 'max', 'premiere'],
+    fallbackLabel: 'CazéTV · TNT · Record',
   },
   {
     key: 'conmebol.libertadores',
     name: 'Libertadores',
-    keywords: ['espn', 'paramount', 'globo sp', 'sportv'],
-    fallbackLabel: 'ESPN / Paramount+',
+    keywords: ['espn', 'globo sp', 'paramount', 'sportv'],
+    fallbackLabel: 'ESPN · Globo · Paramount+',
   },
   {
     key: 'conmebol.sudamericana',
     name: 'Sul-Americana',
-    keywords: ['espn', 'paramount', 'sbt'],
-    fallbackLabel: 'ESPN / Paramount+ / SBT',
+    keywords: ['espn', 'sbt', 'paramount'],
+    fallbackLabel: 'ESPN · SBT · Paramount+',
   },
   {
     key: 'uefa.champions',
     name: 'Champions League',
     keywords: ['tnt', 'space', 'max', 'sbt'],
-    fallbackLabel: 'TNT / Space / Max',
+    fallbackLabel: 'TNT · Space · SBT',
+  },
+  {
+    key: 'uefa.europa',
+    name: 'Europa League',
+    keywords: ['cazetv', 'band sports', 'band'],
+    fallbackLabel: 'CazéTV · Band',
   },
   {
     key: 'eng.1',
@@ -83,9 +95,27 @@ const ESPN_LEAGUES = [
   },
   {
     key: 'ita.1',
-    name: 'Serie A',
+    name: 'Serie A Italiana',
     keywords: ['espn', 'espn 2', 'cazetv'],
-    fallbackLabel: 'ESPN / CazéTV',
+    fallbackLabel: 'ESPN · CazéTV',
+  },
+  {
+    key: 'ger.1',
+    name: 'Bundesliga',
+    keywords: ['cazetv', 'sportv', 'canal goat'],
+    fallbackLabel: 'CazéTV · SporTV · GOAT',
+  },
+  {
+    key: 'fra.1',
+    name: 'Ligue 1',
+    keywords: ['cazetv', 'cazetv 2'],
+    fallbackLabel: 'CazéTV',
+  },
+  {
+    key: 'por.1',
+    name: 'Liga Portugal',
+    keywords: ['espn', 'sport tv 1', 'sport tv 2'],
+    fallbackLabel: 'ESPN · Sport TV',
   },
 ] as const;
 
@@ -355,6 +385,30 @@ let cachedSchedule: FootballMatch[] | null = null;
 let cachedAt = 0;
 const SCHEDULE_TTL_MS = 3 * 60 * 1000;
 
+/**
+ * Mantém somente jogos atuais (AO VIVO) e futuros, descartando jogos já encerrados ou passados.
+ */
+export function filterActiveAndUpcomingMatches(
+  matches: FootballMatch[],
+  nowMs = Date.now()
+): FootballMatch[] {
+  const PAST_TOLERANCE_MS = 2.5 * 60 * 60 * 1000;
+  return matches.filter((m) => {
+    if (m.status === 'FINISHED') return false;
+    if (m.status === 'LIVE') return true;
+    const matchMs = new Date(m.rawDate).getTime();
+    if (Number.isNaN(matchMs)) return true;
+    return matchMs >= nowMs - PAST_TOLERANCE_MS;
+  });
+}
+
+function formatEspnDateParam(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}${m}${d}`;
+}
+
 export const footballService = {
   invalidateCache(): void {
     cachedSchedule = null;
@@ -366,81 +420,104 @@ export const footballService = {
       return cachedSchedule;
     }
 
-    const fetchedLists = await Promise.all(
-      ESPN_LEAGUES.map(async (league) => {
+    const now = new Date();
+    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const dayAfter = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000);
+    const dateQueries = ['', `?dates=${formatEspnDateParam(tomorrow)}`, `?dates=${formatEspnDateParam(dayAfter)}`];
+
+    const parseLeagueEvents = (
+      events: any[],
+      league: (typeof ESPN_LEAGUES)[number]
+    ): FootballMatch[] => {
+      const results: FootballMatch[] = [];
+      for (const ev of events) {
+        const comp = ev.competitions?.[0];
+        const statusType = String(comp?.status?.type?.name || '');
+        const statusState = String(comp?.status?.type?.state || '').toLowerCase();
+
+        // Ignora jogos encerrados, adiados ou cancelados
+        if (
+          statusState === 'post' ||
+          statusType.includes('FINAL') ||
+          statusType.includes('FULL_TIME') ||
+          statusType.includes('POSTPONED') ||
+          statusType.includes('CANCELED')
+        ) {
+          continue;
+        }
+
+        const competitors = Array.isArray(comp?.competitors) ? comp.competitors : [];
+        const home = competitors.find((c: any) => c.homeAway === 'home') || competitors[0] || {};
+        const away = competitors.find((c: any) => c.homeAway === 'away') || competitors[1] || {};
+
+        const isLive =
+          statusState === 'in' ||
+          statusType.includes('IN_PROGRESS') ||
+          statusType.includes('HALFTIME');
+        const status: 'LIVE' | 'SCHEDULED' = isLive ? 'LIVE' : 'SCHEDULED';
+
+        const matchDate = new Date(ev.date);
+        const { dateStr, timeStr } = formatDateTimeLabels(matchDate);
+        const clock = comp?.status?.displayClock ? ` ${comp.status.displayClock}` : '';
+        const statusText = isLive ? `AO VIVO${clock}` : `${dateStr} · ${timeStr}`;
+
+        const rawBroadcasts: string[] = [];
+        if (Array.isArray(comp?.broadcasts)) {
+          for (const b of comp.broadcasts) {
+            if (Array.isArray(b?.names)) {
+              for (const n of b.names) {
+                if (typeof n === 'string' && n.trim()) rawBroadcasts.push(n.trim());
+              }
+            }
+          }
+        }
+        if (Array.isArray(comp?.geoBroadcasts)) {
+          for (const gb of comp.geoBroadcasts) {
+            const label = gb?.media?.shortName || gb?.media?.name;
+            if (typeof label === 'string' && label.trim()) rawBroadcasts.push(label.trim());
+          }
+        }
+
+        const channelKeywords = mapBroadcastNamesToKeywords(rawBroadcasts, league.keywords);
+
+        results.push({
+          id: String(ev.id),
+          league: league.name,
+          leagueKey: league.key,
+          dateStr,
+          timeStr,
+          rawDate: String(ev.date || ''),
+          status,
+          statusText,
+          homeTeam: {
+            name: home?.team?.shortDisplayName || home?.team?.displayName || 'Mandante',
+            logo: home?.team?.logo || '',
+            score: isLive && home?.score !== undefined ? String(home.score) : undefined,
+          },
+          awayTeam: {
+            name: away?.team?.shortDisplayName || away?.team?.displayName || 'Visitante',
+            logo: away?.team?.logo || '',
+            score: isLive && away?.score !== undefined ? String(away.score) : undefined,
+          },
+          channelKeywords,
+          broadcastLabel: league.fallbackLabel,
+        });
+      }
+      return results;
+    };
+
+    const requests = ESPN_LEAGUES.flatMap((league) =>
+      dateQueries.map(async (qs) => {
         const controller = new AbortController();
-        const timer = globalThis.setTimeout(() => controller.abort(), 8_000);
+        const timer = globalThis.setTimeout(() => controller.abort(), 7_000);
         try {
           const res = await fetch(
-            `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.key}/scoreboard`,
+            `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.key}/scoreboard${qs}`,
             { signal: controller.signal }
           );
           if (!res.ok) return [] as FootballMatch[];
           const data = (await res.json()) as { events?: any[] };
-          const events = Array.isArray(data.events) ? data.events : [];
-
-          return events.map((ev): FootballMatch => {
-            const comp = ev.competitions?.[0];
-            const competitors = Array.isArray(comp?.competitors) ? comp.competitors : [];
-            const home =
-              competitors.find((c: any) => c.homeAway === 'home') || competitors[0] || {};
-            const away =
-              competitors.find((c: any) => c.homeAway === 'away') || competitors[1] || {};
-            const statusType = String(comp?.status?.type?.name || '');
-
-            let status: 'LIVE' | 'SCHEDULED' | 'FINISHED' = 'SCHEDULED';
-            if (statusType.includes('IN_PROGRESS') || statusType.includes('HALFTIME')) {
-              status = 'LIVE';
-            } else if (statusType.includes('FINAL') || statusType.includes('FULL_TIME')) {
-              status = 'FINISHED';
-            }
-
-            const matchDate = new Date(ev.date);
-            const { dateStr, timeStr } = formatDateTimeLabels(matchDate);
-            const clock = comp?.status?.displayClock ? ` ${comp.status.displayClock}` : '';
-            const statusText =
-              status === 'LIVE'
-                ? `AO VIVO${clock}`
-                : status === 'FINISHED'
-                ? 'Encerrado'
-                : `${dateStr} · ${timeStr}`;
-
-            const rawBroadcasts: string[] = [];
-            if (Array.isArray(comp?.broadcasts)) {
-              for (const b of comp.broadcasts) {
-                if (Array.isArray(b?.names)) {
-                  for (const n of b.names) {
-                    if (typeof n === 'string' && n.trim()) rawBroadcasts.push(n.trim());
-                  }
-                }
-              }
-            }
-
-            const channelKeywords = mapBroadcastNamesToKeywords(rawBroadcasts, league.keywords);
-
-            return {
-              id: String(ev.id),
-              league: league.name,
-              leagueKey: league.key,
-              dateStr,
-              timeStr,
-              rawDate: String(ev.date || ''),
-              status,
-              statusText,
-              homeTeam: {
-                name: home?.team?.shortDisplayName || home?.team?.displayName || 'Mandante',
-                logo: home?.team?.logo || '',
-                score: home?.score !== undefined ? String(home.score) : undefined,
-              },
-              awayTeam: {
-                name: away?.team?.shortDisplayName || away?.team?.displayName || 'Visitante',
-                logo: away?.team?.logo || '',
-                score: away?.score !== undefined ? String(away.score) : undefined,
-              },
-              channelKeywords,
-              broadcastLabel: league.fallbackLabel,
-            };
-          });
+          return parseLeagueEvents(Array.isArray(data.events) ? data.events : [], league);
         } catch {
           return [] as FootballMatch[];
         } finally {
@@ -449,6 +526,7 @@ export const footballService = {
       })
     );
 
+    const fetchedLists = await Promise.all(requests);
     const seen = new Set<string>();
     const combined: FootballMatch[] = [];
     for (const list of fetchedLists) {
@@ -459,14 +537,15 @@ export const footballService = {
       }
     }
 
-    combined.sort((a, b) => {
-      const rank = (s: FootballMatch['status']) => (s === 'LIVE' ? 0 : s === 'SCHEDULED' ? 1 : 2);
-      if (rank(a.status) !== rank(b.status)) return rank(a.status) - rank(b.status);
+    const activeOnly = filterActiveAndUpcomingMatches(combined);
+    activeOnly.sort((a, b) => {
+      if (a.status === 'LIVE' && b.status !== 'LIVE') return -1;
+      if (a.status !== 'LIVE' && b.status === 'LIVE') return 1;
       return new Date(a.rawDate).getTime() - new Date(b.rawDate).getTime();
     });
 
-    cachedSchedule = combined;
+    cachedSchedule = activeOnly;
     cachedAt = Date.now();
-    return combined;
+    return activeOnly;
   },
 };

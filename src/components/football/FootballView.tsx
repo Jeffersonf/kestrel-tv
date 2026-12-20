@@ -21,6 +21,7 @@ import {
   footballService,
   footballScheduleStorage,
   filterSportsChannels,
+  filterActiveAndUpcomingMatches,
   getBroadcastSelectableChannels,
   findChannelForMatch,
   type FootballMatch,
@@ -229,7 +230,9 @@ export const FootballView: React.FC<FootballViewProps> = ({
 
   const allMatches = useMemo(() => {
     const pinnedSet = new Set(pinnedIds);
-    const merged = [...customMatches, ...liveMatches];
+    const activeCustom = filterActiveAndUpcomingMatches(customMatches);
+    const activeLive = filterActiveAndUpcomingMatches(liveMatches);
+    const merged = [...activeCustom, ...activeLive];
     return merged.sort((a, b) => {
       const aMarked = a.isCustom || pinnedSet.has(a.id);
       const bMarked = b.isCustom || pinnedSet.has(b.id);
@@ -248,9 +251,20 @@ export const FootballView: React.FC<FootballViewProps> = ({
       if (agendaFilter === 'live') return m.status === 'LIVE';
       if (agendaFilter === 'br') return m.leagueKey.startsWith('bra.');
       if (agendaFilter === 'continental')
-        return m.leagueKey.startsWith('conmebol.') || m.leagueKey === 'uefa.champions';
+        return (
+          m.leagueKey.startsWith('conmebol.') ||
+          m.leagueKey === 'uefa.champions' ||
+          m.leagueKey === 'uefa.europa'
+        );
       if (agendaFilter === 'europe')
-        return m.leagueKey === 'eng.1' || m.leagueKey === 'esp.1' || m.leagueKey === 'ita.1';
+        return (
+          m.leagueKey === 'eng.1' ||
+          m.leagueKey === 'esp.1' ||
+          m.leagueKey === 'ita.1' ||
+          m.leagueKey === 'ger.1' ||
+          m.leagueKey === 'fra.1' ||
+          m.leagueKey === 'por.1'
+        );
       return true;
     });
   }, [allMatches, agendaFilter, pinnedIds]);

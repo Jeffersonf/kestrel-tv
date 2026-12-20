@@ -2,10 +2,12 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { Channel } from '../../types';
 import {
   filterSportsChannels,
+  filterActiveAndUpcomingMatches,
   findChannelForMatch,
   footballScheduleStorage,
   createCustomFootballMatch,
   getBroadcastSelectableChannels,
+  type FootballMatch,
 } from '../footballService';
 
 function createMemoryStorage(): Storage {
@@ -104,5 +106,30 @@ describe('footballService', () => {
     const selectable = getBroadcastSelectableChannels(SAMPLE_CHANNELS, filterSportsChannels(SAMPLE_CHANNELS));
     expect(selectable.some((c) => c.id === 'globo_sp')).toBe(true);
     expect(selectable.some((c) => c.id === 'cnn')).toBe(false);
+  });
+
+  it('filters out finished and stale past matches keeping only live and upcoming games', () => {
+    const now = new Date('2026-12-20T18:00:00Z').getTime();
+    const base: Omit<FootballMatch, 'id' | 'status' | 'rawDate'> = {
+      league: 'La Liga',
+      leagueKey: 'esp.1',
+      dateStr: 'Hoje',
+      timeStr: '15:00',
+      statusText: '',
+      homeTeam: { name: 'Real Madrid' },
+      awayTeam: { name: 'Barcelona' },
+      channelKeywords: ['espn'],
+      broadcastLabel: 'ESPN',
+    };
+
+    const list: FootballMatch[] = [
+      { ...base, id: 'past_finished', status: 'FINISHED', rawDate: '2026-12-20T14:00:00Z' },
+      { ...base, id: 'past_stale', status: 'SCHEDULED', rawDate: '2026-12-18T14:00:00Z' },
+      { ...base, id: 'live_now', status: 'LIVE', rawDate: '2026-12-20T17:15:00Z' },
+      { ...base, id: 'future_today', status: 'SCHEDULED', rawDate: '2026-12-20T20:00:00Z' },
+    ];
+
+    const active = filterActiveAndUpcomingMatches(list, now);
+    expect(active.map((m) => m.id)).toEqual(['live_now', 'future_today']);
   });
 });

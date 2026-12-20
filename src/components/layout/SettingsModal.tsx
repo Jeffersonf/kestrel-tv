@@ -18,6 +18,37 @@ interface SettingsModalProps {
   onReloadCatalog: () => void;
 }
 
+const SOURCE_PRESETS = [
+  {
+    label: 'Unificado (Todas as Fontes)',
+    url: DEFAULT_SETTINGS.channelCatalogUrl,
+  },
+  {
+    label: 'Cópia Local',
+    url: './data/catalogo.txt',
+  },
+  {
+    label: 'iptv-org BR',
+    url: 'https://raw.githubusercontent.com/iptv-org/iptv/master/streams/br.m3u',
+  },
+  {
+    label: 'Pluto TV BR',
+    url: 'https://raw.githubusercontent.com/Llorchico/Pluto/main/pluto_br.m3u',
+  },
+  {
+    label: 'FreeLiveSports',
+    url: 'https://raw.githubusercontent.com/Llorchico/FreeLiveSports/main/freelivesports.m3u',
+  },
+  {
+    label: 'iptv-com BR',
+    url: 'https://raw.githubusercontent.com/iptv-com/iptv/main/lists/brazil.m3u',
+  },
+  {
+    label: 'Free-TV BR',
+    url: 'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_brazil.m3u8',
+  },
+] as const;
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({ onReloadCatalog }) => {
   const [settings, setSettings] = useState<AppSettings>(() => storageService.getSettings());
   const [saved, setSaved] = useState(false);
@@ -59,34 +90,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onReloadCatalog })
               <Globe className="w-4 h-4 text-red-500" />
               <span className="text-xs font-semibold text-white">Lista de Canais (.txt ou .m3u/.m3u8)</span>
             </div>
+          </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setSettings({
-                    ...settings,
-                    channelCatalogUrl: DEFAULT_SETTINGS.channelCatalogUrl,
-                  })
-                }
-                className="text-[11px] font-medium text-red-400 hover:text-red-300"
-              >
-                Usar Saimo Ao Vivo
-              </button>
-              <span className="text-zinc-700">·</span>
-              <button
-                type="button"
-                onClick={() =>
-                  setSettings({
-                    ...settings,
-                    channelCatalogUrl: './data/catalogo.txt',
-                  })
-                }
-                className="text-[11px] font-medium text-zinc-400 hover:text-zinc-200"
-              >
-                Usar Cópia Local
-              </button>
-            </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {SOURCE_PRESETS.map((preset) => {
+              const isActive = settings.channelCatalogUrl.trim() === preset.url;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() =>
+                    setSettings({
+                      ...settings,
+                      channelCatalogUrl: preset.url,
+                    })
+                  }
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
+                    isActive
+                      ? 'bg-red-600/20 border-red-500/50 text-red-300'
+                      : 'bg-zinc-900 border-white/[0.08] text-zinc-400 hover:text-zinc-200 hover:border-white/20'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
 
           <input
@@ -96,6 +124,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onReloadCatalog })
             placeholder="https://canais-saimo.pages.dev/catalogo.txt"
             className="w-full h-10 px-3 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-zinc-200 font-mono focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent"
           />
+
+          {/pluto(tv)?[_-]?br\.m3u/i.test(settings.channelCatalogUrl) && !settings.useProxy && (
+            <p className="text-[11px] text-amber-400/90">
+              Aviso: os streams da Pluto TV BR bloqueiam CORS direto no navegador; ative um Proxy CORS abaixo para reproduzir.
+            </p>
+          )}
         </div>
 
         {/* Guia EPG */}
