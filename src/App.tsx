@@ -4,6 +4,7 @@ import { LiveTvView } from './components/tv/LiveTvView';
 import { FavoritesView } from './components/layout/FavoritesView';
 import { SettingsModal } from './components/layout/SettingsModal';
 import { PrivateAreaView } from './components/private/PrivateAreaView';
+import { FootballView } from './components/football/FootballView';
 import { catalogService } from './services/catalogService';
 import { epgService } from './services/epgService';
 import { privateAuthService } from './services/privateAuthService';
@@ -98,6 +99,14 @@ export function App() {
           favorites={favorites}
           onToggleFavorite={handleToggleFavorite}
           epgVersion={epgVersion}
+        />
+      )}
+
+      {activeTab === 'football' && (
+        <FootballView
+          channels={channels}
+          favorites={favorites}
+          onToggleFavorite={handleToggleFavorite}
         />
       )}
 

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Tv, Heart, Settings, Download, Radio, Lock, LockOpen } from 'lucide-react';
+import { Tv, Heart, Settings, Download, Radio, Lock, LockOpen, Trophy } from 'lucide-react';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 
-export type NavTab = 'tv' | 'favorites' | 'private' | 'settings';
+export type NavTab = 'tv' | 'football' | 'favorites' | 'private' | 'settings';
 
 interface NavigationShellProps {
   activeTab: NavTab;
@@ -43,6 +43,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
     badge?: number;
   }[] = [
     { id: 'tv', label: 'Ao Vivo', icon: Tv },
+    { id: 'football', label: 'Futebol', icon: Trophy },
     {
       id: 'favorites',
       label: 'Favoritos',
@@ -54,7 +55,9 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   ];
 
   const isFixedPlayerLayout =
-    activeTab === 'tv' || (activeTab === 'private' && isPrivateUnlocked);
+    activeTab === 'tv' ||
+    activeTab === 'football' ||
+    (activeTab === 'private' && isPrivateUnlocked);
 
   return (
     <div
@@ -154,7 +157,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] pb-safe"
         aria-label="Navegação mobile"
       >
-        <div className="grid grid-cols-4 h-16 px-2">
+        <div className="grid grid-cols-5 h-16 px-1.5">
           {navItems.map(({ id, label, icon: Icon, badge }) => {
             const active = activeTab === id;
             return (
