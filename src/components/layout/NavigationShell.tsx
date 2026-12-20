@@ -1,14 +1,15 @@
 import React from 'react';
-import { Tv, Heart, Settings, Download, Radio } from 'lucide-react';
+import { Tv, Heart, Settings, Download, Radio, Lock, LockOpen } from 'lucide-react';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 
-export type NavTab = 'tv' | 'favorites' | 'settings';
+export type NavTab = 'tv' | 'favorites' | 'private' | 'settings';
 
 interface NavigationShellProps {
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
   favoritesCount: number;
   channelsCount: number;
+  isPrivateUnlocked?: boolean;
   children: React.ReactNode;
 }
 
@@ -17,6 +18,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   onTabChange,
   favoritesCount,
   channelsCount,
+  isPrivateUnlocked = false,
   children,
 }) => {
   const { isInstalled, isInstallable, promptInstall } = usePwaInstall();
@@ -24,6 +26,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
   const navItems: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }>; badge?: number }[] = [
     { id: 'tv', label: 'Ao Vivo', icon: Tv },
     { id: 'favorites', label: 'Favoritos', icon: Heart, badge: favoritesCount > 0 ? favoritesCount : undefined },
+    { id: 'private', label: 'Privado', icon: isPrivateUnlocked ? LockOpen : Lock },
     { id: 'settings', label: 'Ajustes', icon: Settings },
   ];
 
@@ -110,7 +113,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#09090b]/95 backdrop-blur-md border-t border-white/[0.08] pb-safe"
         aria-label="Navegação mobile"
       >
-        <div className="grid grid-cols-3 h-16 px-2">
+        <div className="grid grid-cols-4 h-16 px-2">
           {navItems.map(({ id, label, icon: Icon, badge }) => {
             const active = activeTab === id;
             return (

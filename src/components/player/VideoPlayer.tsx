@@ -124,7 +124,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     scheduleStallCheck();
 
     const streamUrl = activeSource.url;
-    const isHls = streamUrl.includes('.m3u8') || streamUrl.includes('.txt') || isLive;
+    const isDirectVideo = /\.(mp4|mkv|webm|mov)(\?|$)/i.test(streamUrl);
+    const isHls =
+      !isDirectVideo && (streamUrl.includes('.m3u8') || streamUrl.includes('.txt') || isLive);
 
     const tryAutoPlay = () => {
       video

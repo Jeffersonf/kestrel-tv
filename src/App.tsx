@@ -3,8 +3,10 @@ import { NavigationShell, type NavTab } from './components/layout/NavigationShel
 import { LiveTvView } from './components/tv/LiveTvView';
 import { FavoritesView } from './components/layout/FavoritesView';
 import { SettingsModal } from './components/layout/SettingsModal';
+import { PrivateAreaView } from './components/private/PrivateAreaView';
 import { catalogService } from './services/catalogService';
 import { epgService } from './services/epgService';
+import { privateAuthService } from './services/privateAuthService';
 import { storageService } from './services/storageService';
 import type { Channel } from './types';
 
@@ -17,6 +19,9 @@ export function App() {
     return initial.find((c) => c.id === lastId) || initial[0] || null;
   });
   const [favorites, setFavorites] = useState<string[]>(() => storageService.getFavoriteChannels());
+  const [isPrivateUnlocked, setIsPrivateUnlocked] = useState<boolean>(() =>
+    privateAuthService.isUnlocked()
+  );
   const [epgVersion, setEpgVersion] = useState(0);
 
   const loadCatalogAndEpg = useCallback((forceRefresh = false) => {
@@ -77,6 +82,7 @@ export function App() {
       onTabChange={setActiveTab}
       favoritesCount={favorites.length}
       channelsCount={channels.length}
+      isPrivateUnlocked={isPrivateUnlocked}
     >
       {activeTab === 'tv' && (
         <LiveTvView
@@ -98,6 +104,13 @@ export function App() {
           onTuneChannel={handleTuneFromFavorites}
           onToggleFavorite={handleToggleFavorite}
           onGoToLive={() => setActiveTab('tv')}
+        />
+      )}
+
+      {activeTab === 'private' && (
+        <PrivateAreaView
+          isUnlocked={isPrivateUnlocked}
+          onUnlockChange={setIsPrivateUnlocked}
         />
       )}
 
