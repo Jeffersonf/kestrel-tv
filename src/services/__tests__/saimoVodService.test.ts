@@ -29,7 +29,7 @@ describe('saimoVodService parsers', () => {
     );
   });
 
-  it('parses filmes-A.txt prioritizing HTTPS streams and skipping dead hosts', () => {
+  it('parses filmes-A.txt keeping only HTTPS streams and skipping HTTP/dead hosts', () => {
     const bases = parseIndiceText(SAMPLE_INDICE);
     const moviesTxt =
       'A 100 Passos de Um Sonho (2014)\tdub=0:999,http://encontreaquix.org:80/movie/1.mp4,18:228194\tleg=18:228195';
@@ -37,7 +37,7 @@ describe('saimoVodService parsers', () => {
     const movies = parseMoviesText(moviesTxt, 'A', bases);
     expect(movies).toHaveLength(1);
     expect(movies[0].title).toBe('A 100 Passos de Um Sonho (2014)');
-    expect(movies[0].versions.dub).toHaveLength(2);
+    expect(movies[0].versions.dub).toHaveLength(1);
     expect(movies[0].versions.dub[0].url).toBe(
       'https://nixplay.lat/movie/saimo-vods/221097/228194.mp4'
     );

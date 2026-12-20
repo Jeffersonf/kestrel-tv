@@ -11,7 +11,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ExternalLink,
-  ShieldAlert,
   Check,
   Film,
   SlidersHorizontal,
@@ -383,12 +382,6 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
                         {activeChannel.category}
                       </span>
                     </div>
-                    {activeChannel.requiresProxy && (
-                      <p className="hidden lg:flex items-center gap-1 text-[11px] text-amber-400 mt-0.5">
-                        <ShieldAlert className="w-3 h-3 shrink-0" />
-                        <span>Stream HTTP — se falhar em HTTPS, ative Proxy em Ajustes.</span>
-                      </p>
-                    )}
                   </div>
                 </>
               )}
@@ -821,15 +814,6 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
                         {ch.sources.length > 1 ? ` · ${ch.sources.length} fontes` : ''}
                       </p>
                     </div>
-
-                    {ch.requiresProxy && (
-                      <span
-                        title="HTTP/Proxy"
-                        className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[9px] font-mono shrink-0"
-                      >
-                        HTTP
-                      </span>
-                    )}
                   </button>
                 );
               })}

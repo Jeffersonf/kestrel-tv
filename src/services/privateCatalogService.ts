@@ -42,12 +42,16 @@ function matchesDeadHost(urlStr: string): boolean {
   }
 }
 
-function isValidPrivateSource(src: ChannelSource & { clearKey?: string }): boolean {
+function isValidPrivateSource(
+  src: ChannelSource & { clearKey?: string },
+  hasCustomProxy: boolean
+): boolean {
   const raw = (src.url || '').trim();
   const lower = raw.toLowerCase();
-  if (!lower.startsWith('http://') && !lower.startsWith('https://')) return false;
+  if (!lower.startsWith('https://')) return false;
   if (src.clearKey || lower.includes('.mpd')) return false;
   if (matchesDeadHost(raw)) return false;
+  if (!hasCustomProxy && (src.referer || src.agent)) return false;
   return true;
 }
 
@@ -92,7 +96,7 @@ function finalizePrivateChannels(
     const valid: ChannelSource[] = [];
 
     for (const s of ch.sources) {
-      if (!isValidPrivateSource(s)) continue;
+      if (!isValidPrivateSource(s, hasCustomProxy)) continue;
       const cleanUrl = s.url.trim();
       if (seen.has(cleanUrl)) continue;
       seen.add(cleanUrl);
@@ -148,7 +152,7 @@ function parsePrivateM3u(text: string, options?: ParsePrivateOptions): PrivateCh
       } else if (/^http-referrer=/i.test(opt)) {
         meta.referer = opt.slice('http-referrer='.length).trim();
       }
-    } else if ((line.startsWith('http://') || line.startsWith('https://')) && meta) {
+    } else if (line.startsWith('https://') && meta) {
       const key = `${meta.category.toLowerCase()}::${meta.name.toLowerCase()}`;
       let existing = byKey.get(key);
       if (!existing) {

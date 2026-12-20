@@ -39,6 +39,19 @@ export const PRIVATE_INDIVIDUAL_SOURCE_PACKS: PrivateSourcePack[] = [
     removable: true,
   },
   {
+    id: 'adult',
+    label: '+18',
+    urls: [
+      'https://raw.githubusercontent.com/eklins/FDTV/main/tv/xxx.m3u',
+      'https://raw.githubusercontent.com/remytr-org/git_git/master/ReMy_XxX.m3u',
+      'https://raw.githubusercontent.com/THEMMMINAT/xxx-IPTV/main/XXX.m3u',
+      'https://raw.githubusercontent.com/playem69/iptv/main/playlist.m3u',
+      'https://raw.githubusercontent.com/hujingguang/ChinaIPTV/main/xxx.m3u8',
+    ],
+    isAdult: true,
+    removable: true,
+  },
+  {
     id: 'stream-net-lab',
     label: 'StreamNet',
     urls: [
@@ -123,13 +136,6 @@ export const PRIVATE_INDIVIDUAL_SOURCE_PACKS: PrivateSourcePack[] = [
       'https://iptv-org.github.io/iptv/index.m3u',
     ],
     allUrls: ['https://raw.githubusercontent.com/iptv-org/iptv/master/streams/br.m3u'],
-    removable: true,
-  },
-  {
-    id: 'adult',
-    label: '+18',
-    urls: ['https://raw.githubusercontent.com/stream-net-lab/canais-m3u/main/adultos.m3u'],
-    isAdult: true,
     removable: true,
   },
 ];

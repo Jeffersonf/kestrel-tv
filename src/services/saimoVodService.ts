@@ -124,7 +124,9 @@ function buildRankedVodSources(rawTokens: string[], bases: Record<number, string
 
   for (const tok of rawTokens) {
     const url = resolveVodToken(tok, bases);
-    if (!url || isDeadVodUrl(url) || seen.has(url)) continue;
+    if (!url || !url.toLowerCase().startsWith('https://') || isDeadVodUrl(url) || seen.has(url)) {
+      continue;
+    }
     seen.add(url);
     resolved.push(url);
   }
@@ -133,7 +135,7 @@ function buildRankedVodSources(rawTokens: string[], bases: Record<number, string
 
   return resolved.map((url, idx) => ({
     url,
-    name: url.startsWith('https://') ? `Servidor HTTPS ${idx + 1}` : `Servidor HTTP ${idx + 1}`,
+    name: `Servidor HTTPS ${idx + 1}`,
   }));
 }
 
