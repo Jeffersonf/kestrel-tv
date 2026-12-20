@@ -14,6 +14,9 @@ import {
   ShieldAlert,
   Check,
   Film,
+  SlidersHorizontal,
+  Trash2,
+  RotateCcw,
 } from 'lucide-react';
 import { privateAuthService } from '../../services/privateAuthService';
 import {
@@ -22,8 +25,10 @@ import {
 } from '../../services/privateCatalogService';
 import { saimoVodService } from '../../services/saimoVodService';
 import {
-  PRIVATE_SOURCE_PACKS,
+  PRIVATE_INDIVIDUAL_SOURCE_PACKS,
   PRIVATE_EXTERNAL_LINKS,
+  getActiveSourcePacks,
+  privateSourcesStorage,
 } from '../../services/privateSourcesRegistry';
 import { PrivateLockScreen } from './PrivateLockScreen';
 import { SaimoVodView } from './SaimoVodView';
@@ -48,6 +53,9 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
   isUnlocked,
   onUnlockChange,
 }) => {
+  const [disabledSourceIds, setDisabledSourceIds] = useState<string[]>(() =>
+    privateSourcesStorage.getDisabledSourceIds()
+  );
   const [activePackId, setActivePackId] = useState<string>('all');
   const [channels, setChannels] = useState<PrivateChannel[]>([]);
   const [selectedChannel, setSelectedChannel] = useState<PrivateChannel | null>(null);
@@ -62,6 +70,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
 
   const [showPinEditor, setShowPinEditor] = useState(false);
   const [showLinksMenu, setShowLinksMenu] = useState(false);
+  const [showSourcesManager, setShowSourcesManager] = useState(false);
   const [currentPinInput, setCurrentPinInput] = useState('');
   const [newPinInput, setNewPinInput] = useState('');
   const [pinMsg, setPinMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -69,9 +78,19 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  const activeSourcePacks = useMemo(
+    () => getActiveSourcePacks(disabledSourceIds),
+    [disabledSourceIds]
+  );
+
+  const removedSourcePacks = useMemo(() => {
+    const disabledSet = new Set(disabledSourceIds);
+    return PRIVATE_INDIVIDUAL_SOURCE_PACKS.filter((p) => disabledSet.has(p.id));
+  }, [disabledSourceIds]);
+
   const activePack = useMemo(
-    () => PRIVATE_SOURCE_PACKS.find((p) => p.id === activePackId) || PRIVATE_SOURCE_PACKS[0],
-    [activePackId]
+    () => activeSourcePacks.find((p) => p.id === activePackId) || activeSourcePacks[0],
+    [activeSourcePacks, activePackId]
   );
 
   // Carrega os canais automaticamente assim que desbloqueia ou troca de pack
@@ -130,21 +149,71 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
     };
   }, [isUnlocked, activePack, reloadTick]);
 
-  const handleSelectPack = useCallback((packId: string) => {
-    setActivePackId(packId);
-    setSelectedCategory('Todos');
-    setSearchQuery('');
-    setVisibleLimit(RENDER_CHUNK);
-    setError(null);
-    setShowLinksMenu(false);
-    const pack = PRIVATE_SOURCE_PACKS.find((p) => p.id === packId);
-    if (pack && !pack.isSaimoVod) {
-      setChannels([]);
-      setSelectedChannel(null);
+  const handleSelectPack = useCallback(
+    (packId: string) => {
+      setActivePackId(packId);
+      setSelectedCategory('Todos');
+      setSearchQuery('');
+      setVisibleLimit(RENDER_CHUNK);
+      setError(null);
+      setShowLinksMenu(false);
+      const pack = activeSourcePacks.find((p) => p.id === packId);
+      if (pack && !pack.isSaimoVod) {
+        setChannels([]);
+        setSelectedChannel(null);
+        setLoading(true);
+        setProgress({ done: 0, total: pack.urls.length });
+      }
+    },
+    [activeSourcePacks]
+  );
+
+  const handleRemoveSource = useCallback(
+    (packId: string) => {
+      const nextDisabled = privateSourcesStorage.disableSource(packId);
+      setDisabledSourceIds(nextDisabled);
+      const nextPacks = getActiveSourcePacks(nextDisabled);
+      const nextActiveId = activePackId === packId ? 'all' : activePackId;
+      const nextPack = nextPacks.find((p) => p.id === nextActiveId) || nextPacks[0];
+
+      if (activePackId === packId) {
+        setActivePackId('all');
+        setSelectedCategory('Todos');
+      }
+
+      if (!nextPack.isSaimoVod) {
+        setChannels([]);
+        setSelectedChannel(null);
+        setError(null);
+        setLoading(nextPack.urls.length > 0);
+        setProgress(nextPack.urls.length > 0 ? { done: 0, total: nextPack.urls.length } : null);
+      }
+    },
+    [activePackId]
+  );
+
+  const handleRestoreSource = useCallback(
+    (packId: string) => {
+      const nextDisabled = privateSourcesStorage.restoreSource(packId);
+      setDisabledSourceIds(nextDisabled);
+      if (activePackId === 'all') {
+        const nextAll = getActiveSourcePacks(nextDisabled)[0];
+        setLoading(true);
+        setProgress({ done: 0, total: nextAll.urls.length });
+      }
+    },
+    [activePackId]
+  );
+
+  const handleRestoreAllSources = useCallback(() => {
+    const nextDisabled = privateSourcesStorage.restoreAllSources();
+    setDisabledSourceIds(nextDisabled);
+    if (activePackId === 'all') {
+      const nextAll = getActiveSourcePacks(nextDisabled)[0];
       setLoading(true);
-      setProgress({ done: 0, total: pack.urls.length });
+      setProgress({ done: 0, total: nextAll.urls.length });
     }
-  }, []);
+  }, [activePackId]);
 
   const handleReload = useCallback(() => {
     setError(null);
@@ -162,12 +231,14 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
     setActivePackId('all');
     setShowPinEditor(false);
     setShowLinksMenu(false);
+    setShowSourcesManager(false);
     onUnlockChange(false);
   }, [onUnlockChange]);
 
   const handleUnlocked = useCallback(() => {
-    setLoading(true);
-    setProgress({ done: 0, total: PRIVATE_SOURCE_PACKS[0].urls.length });
+    const allPack = getActiveSourcePacks(privateSourcesStorage.getDisabledSourceIds())[0];
+    setLoading(allPack.urls.length > 0);
+    setProgress(allPack.urls.length > 0 ? { done: 0, total: allPack.urls.length } : null);
     setError(null);
     onUnlockChange(true);
   }, [onUnlockChange]);
@@ -402,8 +473,26 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
             <button
               type="button"
               onClick={() => {
+                setShowSourcesManager((v) => !v);
+                setShowLinksMenu(false);
+                setShowPinEditor(false);
+              }}
+              title="Gerenciar / Remover fontes"
+              className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors ${
+                showSourcesManager
+                  ? 'bg-red-600/20 text-red-400'
+                  : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setShowLinksMenu((v) => !v);
                 setShowPinEditor(false);
+                setShowSourcesManager(false);
               }}
               title="Sites & Links"
               className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors ${
@@ -418,6 +507,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
               onClick={() => {
                 setShowPinEditor((v) => !v);
                 setShowLinksMenu(false);
+                setShowSourcesManager(false);
                 setPinMsg(null);
               }}
               title="Alterar PIN"
@@ -503,6 +593,74 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
           </form>
         )}
 
+        {/* Painel compacto para remover ou restaurar fontes */}
+        {showSourcesManager && (
+          <div className="mb-2.5 p-2.5 rounded-xl bg-zinc-900 border border-white/[0.08] space-y-2.5 shrink-0 max-h-56 overflow-y-auto">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-zinc-300">
+                Gerenciar Fontes
+              </span>
+              <div className="flex items-center gap-2">
+                {removedSourcePacks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRestoreAllSources}
+                    className="text-[10px] font-semibold text-red-400 hover:text-red-300 inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Restaurar todas</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowSourcesManager(false)}
+                  className="text-zinc-500 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {activeSourcePacks
+                .filter((pack) => pack.removable)
+                .map((pack) => (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    onClick={() => handleRemoveSource(pack.id)}
+                    title={`Remover ${pack.label}`}
+                    className="px-2 py-1 rounded-lg bg-zinc-950 hover:bg-red-950/60 border border-white/[0.08] hover:border-red-500/40 text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>{pack.label}</span>
+                    <Trash2 className="w-3 h-3 text-red-400" />
+                  </button>
+                ))}
+            </div>
+
+            {removedSourcePacks.length > 0 && (
+              <div className="pt-2 border-t border-white/[0.08] space-y-1.5">
+                <span className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold block">
+                  Removidas (clique para restaurar)
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {removedSourcePacks.map((pack) => (
+                    <button
+                      key={pack.id}
+                      type="button"
+                      onClick={() => handleRestoreSource(pack.id)}
+                      className="px-2 py-1 rounded-lg bg-zinc-950/60 hover:bg-zinc-800 border border-dashed border-white/[0.12] text-[11px] text-zinc-400 hover:text-zinc-100 inline-flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5 text-emerald-400" />
+                      <span>{pack.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Popover discreto de Links externos (Sites, Saimo, GitHub) */}
         {showLinksMenu && (
           <div className="mb-2.5 p-2.5 rounded-xl bg-zinc-900 border border-white/[0.08] space-y-2 shrink-0 max-h-48 overflow-y-auto">
@@ -558,7 +716,7 @@ export const PrivateAreaView: React.FC<PrivateAreaViewProps> = ({
 
         {/* Pílulas de Fontes */}
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-2 shrink-0">
-          {PRIVATE_SOURCE_PACKS.map((pack) => {
+          {activeSourcePacks.map((pack) => {
             const active = activePackId === pack.id;
             return (
               <button

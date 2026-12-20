@@ -9,35 +9,26 @@ export interface PrivateSourcePack {
   id: string;
   label: string;
   urls: string[];
+  /** URLs desta fonte que entram automaticamente na aba "Todos" quando ativa */
+  allUrls?: string[];
   isVod?: boolean;
   isAdult?: boolean;
   isSaimoVod?: boolean;
+  removable?: boolean;
 }
 
+const DISABLED_SOURCES_KEY = 'kestrel_private_disabled_sources_v1';
+
 /**
- * Packs de canais carregáveis diretamente no player privado.
- * O pack "all" unifica automaticamente as principais listas BR de todas as fontes solicitadas.
+ * Fontes individuais disponíveis na área privada (todas removíveis pelo usuário).
  */
-export const PRIVATE_SOURCE_PACKS: PrivateSourcePack[] = [
-  {
-    id: 'all',
-    label: 'Todos',
-    urls: [
-      'https://canais-saimo.pages.dev/catalogo.txt',
-      'https://raw.githubusercontent.com/xKzin/IPTV-Brazuka/main/IPTV-Brazuka.m3u',
-      'https://raw.githubusercontent.com/stream-net-lab/canais-m3u/main/aovivo.m3u',
-      'https://raw.githubusercontent.com/Ramys/Iptv-Brasil-2026/master/Canais.m3u8',
-      'https://raw.githubusercontent.com/notfakelucas/Iptv-Brasil-2026/main/Canais.m3u8.gz',
-      'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_brazil.m3u8',
-      'https://raw.githubusercontent.com/Llorchico/Pluto/main/pluto_br.m3u',
-      'https://raw.githubusercontent.com/iptv-com/iptv/main/lists/brazil.m3u',
-      'https://raw.githubusercontent.com/iptv-org/iptv/master/streams/br.m3u',
-    ],
-  },
+export const PRIVATE_INDIVIDUAL_SOURCE_PACKS: PrivateSourcePack[] = [
   {
     id: 'saimo',
     label: 'Saimo',
     urls: ['https://canais-saimo.pages.dev/catalogo.txt'],
+    allUrls: ['https://canais-saimo.pages.dev/catalogo.txt'],
+    removable: true,
   },
   {
     id: 'saimo-vod',
@@ -45,14 +36,7 @@ export const PRIVATE_SOURCE_PACKS: PrivateSourcePack[] = [
     urls: [],
     isVod: true,
     isSaimoVod: true,
-  },
-  {
-    id: 'brazuka',
-    label: 'Brazuka',
-    urls: [
-      'https://raw.githubusercontent.com/xKzin/IPTV-Brazuka/main/IPTV-Brazuka.m3u',
-      'https://raw.githubusercontent.com/xKzin/IPTV-Brazuka/main/Filmes%20e%20S%C3%A9ries.m3u',
-    ],
+    removable: true,
   },
   {
     id: 'stream-net-lab',
@@ -64,6 +48,8 @@ export const PRIVATE_SOURCE_PACKS: PrivateSourcePack[] = [
       'https://raw.githubusercontent.com/stream-net-lab/canais-m3u/main/filmes.m3u',
       'https://raw.githubusercontent.com/stream-net-lab/canais-m3u/main/vod.m3u',
     ],
+    allUrls: ['https://raw.githubusercontent.com/stream-net-lab/canais-m3u/main/aovivo.m3u'],
+    removable: true,
   },
   {
     id: 'notfakelucas',
@@ -78,6 +64,8 @@ export const PRIVATE_SOURCE_PACKS: PrivateSourcePack[] = [
       'https://raw.githubusercontent.com/notfakelucas/Iptv-Brasil-2026/main/Filmes-Series.m3u8.gz',
       'https://raw.githubusercontent.com/notfakelucas/Iptv-Brasil-2026/main/MobTV-Extra.m3u8.gz',
     ],
+    allUrls: ['https://raw.githubusercontent.com/notfakelucas/Iptv-Brasil-2026/main/Canais.m3u8.gz'],
+    removable: true,
   },
   {
     id: 'ramys',
@@ -90,6 +78,8 @@ export const PRIVATE_SOURCE_PACKS: PrivateSourcePack[] = [
       'https://raw.githubusercontent.com/Ramys/Iptv-Brasil-2026/master/CanaisBR04.m3u8',
       'https://raw.githubusercontent.com/Ramys/Iptv-Brasil-2026/master/Filmes-Series.m3u8',
     ],
+    allUrls: ['https://raw.githubusercontent.com/Ramys/Iptv-Brasil-2026/master/Canais.m3u8'],
+    removable: true,
   },
   {
     id: 'llorchico',
@@ -102,6 +92,8 @@ export const PRIVATE_SOURCE_PACKS: PrivateSourcePack[] = [
       'https://raw.githubusercontent.com/Llorchico/LG/main/lg_all.m3u',
       'https://raw.githubusercontent.com/Llorchico/Distro/main/distro_all.m3u',
     ],
+    allUrls: ['https://raw.githubusercontent.com/Llorchico/Pluto/main/pluto_br.m3u'],
+    removable: true,
   },
   {
     id: 'free-tv',
@@ -110,6 +102,8 @@ export const PRIVATE_SOURCE_PACKS: PrivateSourcePack[] = [
       'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_brazil.m3u8',
       'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8',
     ],
+    allUrls: ['https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_brazil.m3u8'],
+    removable: true,
   },
   {
     id: 'iptv-com',
@@ -118,6 +112,8 @@ export const PRIVATE_SOURCE_PACKS: PrivateSourcePack[] = [
       'https://raw.githubusercontent.com/iptv-com/iptv/main/lists/brazil.m3u',
       'https://raw.githubusercontent.com/iptv-com/iptv/main/lists/world.m3u',
     ],
+    allUrls: ['https://raw.githubusercontent.com/iptv-com/iptv/main/lists/brazil.m3u'],
+    removable: true,
   },
   {
     id: 'iptv-org',
@@ -126,14 +122,71 @@ export const PRIVATE_SOURCE_PACKS: PrivateSourcePack[] = [
       'https://raw.githubusercontent.com/iptv-org/iptv/master/streams/br.m3u',
       'https://iptv-org.github.io/iptv/index.m3u',
     ],
+    allUrls: ['https://raw.githubusercontent.com/iptv-org/iptv/master/streams/br.m3u'],
+    removable: true,
   },
   {
     id: 'adult',
     label: '+18',
     urls: ['https://raw.githubusercontent.com/stream-net-lab/canais-m3u/main/adultos.m3u'],
     isAdult: true,
+    removable: true,
   },
 ];
+
+export function getActiveSourcePacks(disabledIds: string[]): PrivateSourcePack[] {
+  const disabledSet = new Set(disabledIds);
+  const activeIndividuals = PRIVATE_INDIVIDUAL_SOURCE_PACKS.filter(
+    (pack) => !disabledSet.has(pack.id)
+  );
+  const mergedAllUrls = activeIndividuals.flatMap((pack) => pack.allUrls || []);
+
+  const allPack: PrivateSourcePack = {
+    id: 'all',
+    label: 'Todos',
+    urls: mergedAllUrls,
+    removable: false,
+  };
+
+  return [allPack, ...activeIndividuals];
+}
+
+export const privateSourcesStorage = {
+  getDisabledSourceIds(): string[] {
+    try {
+      if (typeof localStorage === 'undefined') return [];
+      const raw = localStorage.getItem(DISABLED_SOURCES_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  },
+
+  saveDisabledSourceIds(ids: string[]): string[] {
+    const unique = Array.from(new Set(ids)).filter((id) => id !== 'all');
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DISABLED_SOURCES_KEY, JSON.stringify(unique));
+      }
+    } catch {}
+    return unique;
+  },
+
+  disableSource(id: string): string[] {
+    if (id === 'all') return this.getDisabledSourceIds();
+    return this.saveDisabledSourceIds([...this.getDisabledSourceIds(), id]);
+  },
+
+  restoreSource(id: string): string[] {
+    return this.saveDisabledSourceIds(this.getDisabledSourceIds().filter((x) => x !== id));
+  },
+
+  restoreAllSources(): string[] {
+    return this.saveDisabledSourceIds([]);
+  },
+};
 
 /**
  * Atalhos externos discretos (menu de links) para os sites e repositórios originais.
@@ -160,12 +213,6 @@ export const PRIVATE_EXTERNAL_LINKS: PrivateExternalLink[] = [
     url: 'https://filmes-saimo.pages.dev/',
   },
   { id: 'ext-freetv', name: 'Free-TV/IPTV', group: 'GitHub', url: 'https://github.com/Free-TV/IPTV' },
-  {
-    id: 'ext-xkzin',
-    name: 'xKzin/IPTV-Brazuka',
-    group: 'GitHub',
-    url: 'https://github.com/xKzin/IPTV-Brazuka',
-  },
   {
     id: 'ext-snl',
     name: 'stream-net-lab/canais-m3u',
