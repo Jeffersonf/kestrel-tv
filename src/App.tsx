@@ -21,6 +21,9 @@ export function App() {
   });
   const hasUserSelectedRef = useRef(false);
   const [favorites, setFavorites] = useState<string[]>(() => storageService.getFavoriteChannels());
+  const [recentChannelIds, setRecentChannelIds] = useState<string[]>(() =>
+    storageService.getRecentChannels()
+  );
   const [epgVersion, setEpgVersion] = useState(0);
 
   const loadCatalogAndEpg = useCallback((forceRefresh = false) => {
@@ -63,6 +66,7 @@ export function App() {
   const handleSelectChannel = useCallback((ch: Channel) => {
     hasUserSelectedRef.current = true;
     setSelectedChannel(ch);
+    setRecentChannelIds(storageService.recordRecentChannel(ch.id));
   }, []);
 
   const handleToggleFavorite = useCallback((channelId: string) => {
@@ -91,6 +95,7 @@ export function App() {
           selectedChannel={selectedChannel}
           onSelectChannel={handleSelectChannel}
           favorites={favorites}
+          recentChannelIds={recentChannelIds}
           onToggleFavorite={handleToggleFavorite}
           epgVersion={epgVersion}
         />
@@ -100,7 +105,9 @@ export function App() {
         <FootballView
           channels={channels}
           favorites={favorites}
+          recentChannelIds={recentChannelIds}
           onToggleFavorite={handleToggleFavorite}
+          epgVersion={epgVersion}
         />
       )}
 

@@ -18,12 +18,14 @@ import { HorizontalScrollStrip } from '../common/HorizontalScrollStrip';
 import { ChannelRow } from './ChannelRow';
 import { ChannelCard } from './ChannelCard';
 import { TvOSDBanner } from './TvOSDBanner';
+import { useTvFullscreen } from '../../hooks/useTvFullscreen';
 
 interface LiveTvViewProps {
   channels: Channel[];
   selectedChannel: Channel | null;
   onSelectChannel: (channel: Channel) => void;
   favorites: string[];
+  recentChannelIds: string[];
   onToggleFavorite: (channelId: string) => void;
   epgVersion: number;
 }
@@ -64,6 +66,7 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
   selectedChannel,
   onSelectChannel,
   favorites,
+  recentChannelIds,
   onToggleFavorite,
   epgVersion,
 }) => {
@@ -120,15 +123,21 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
     [onSelectChannel, triggerOSD]
   );
 
-  const handleToggleFullscreen = useCallback(() => {
-    const el = document.querySelector<HTMLElement>('[data-player-container="true"]');
-    if (!el) return;
-    if (!document.fullscreenElement) {
-      el.requestFullscreen().catch(() => {});
-    } else {
-      document.exitFullscreen().catch(() => {});
+  const handleBackFallback = useCallback(() => {
+    if (showAllList) {
+      setShowAllList(false);
+      return true;
     }
-  }, []);
+    return false;
+  }, [showAllList]);
+
+  const {
+    stageRef,
+    isFullscreen,
+    drawerOpen,
+    setDrawerOpen,
+    toggleFullscreen: handleToggleFullscreen,
+  } = useTvFullscreen(handleBackFallback);
 
   const handleCardGridKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-tv-card]');
@@ -174,12 +183,12 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
       }
 
       const insideList = Boolean(target?.closest('[data-channel-list="true"]'));
-      if (!insideList && e.key === 'ArrowUp') {
+      if (!insideList && !drawerOpen && e.key === 'ArrowUp') {
         e.preventDefault();
         handlePrevChannel();
         return;
       }
-      if (!insideList && e.key === 'ArrowDown') {
+      if (!insideList && !drawerOpen && e.key === 'ArrowDown') {
         e.preventDefault();
         handleNextChannel();
         return;
@@ -187,7 +196,11 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
 
       if (e.key.toLowerCase() === 'g') {
         e.preventDefault();
-        setShowAllList((v) => !v);
+        if (isFullscreen) {
+          setDrawerOpen(!drawerOpen);
+        } else {
+          setShowAllList((v) => !v);
+        }
         return;
       }
       if (e.key.toLowerCase() === 'i') {
@@ -220,7 +233,17 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [channels, handleNextChannel, handlePrevChannel, inputNumber, triggerOSD, tuneByIndex]);
+  }, [
+    channels,
+    drawerOpen,
+    handleNextChannel,
+    handlePrevChannel,
+    inputNumber,
+    isFullscreen,
+    setDrawerOpen,
+    triggerOSD,
+    tuneByIndex,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -289,8 +312,21 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
     <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto md:px-4 xl:px-6 md:py-2.5 xl:py-4 flex flex-col md:flex-row md:items-stretch md:gap-4 xl:gap-6 overflow-hidden">
       {/* Palco Principal do Player TV (SEMPRE fixo: topo no mobile, esquerda ~56% na TV 960x540 e ~60% em 1440+) */}
       <div className="shrink-0 md:w-[56%] xl:w-[60%] min-w-0 flex flex-col md:justify-center bg-[#09090b] md:bg-transparent">
-        <div className="shrink-0 w-full bg-black md:bg-transparent">
-          <div className="w-full max-w-[320px] sm:max-w-[420px] md:max-w-full mx-auto">
+        <div
+          ref={stageRef}
+          className={
+            isFullscreen
+              ? 'fixed inset-0 z-50 bg-black w-screen h-screen'
+              : 'shrink-0 w-full bg-black md:bg-transparent'
+          }
+        >
+          <div
+            className={
+              isFullscreen
+                ? 'w-full h-full'
+                : 'w-full max-w-[320px] sm:max-w-[420px] md:max-w-full mx-auto'
+            }
+          >
             {activeChannel ? (
               <VideoPlayer
                 key={activeChannel.id}
@@ -299,6 +335,17 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
                 isLive={true}
                 onPrevChannel={handlePrevChannel}
                 onNextChannel={handleNextChannel}
+                isFullscreen={isFullscreen}
+                onToggleFullscreen={handleToggleFullscreen}
+                drawerOpen={drawerOpen}
+                onDrawerOpenChange={setDrawerOpen}
+                channels={channels}
+                activeChannelId={activeChannel.id}
+                favorites={favorites}
+                recentChannelIds={recentChannelIds}
+                epgVersion={epgVersion}
+                onSelectChannel={handleChannelSelect}
+                onToggleFavorite={onToggleFavorite}
               />
             ) : (
               <div className="w-full aspect-video bg-zinc-950 border-b md:border border-white/[0.1] md:rounded-2xl flex flex-col items-center justify-center gap-2 text-zinc-500">

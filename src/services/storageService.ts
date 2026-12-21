@@ -2,6 +2,8 @@ import type { AppSettings } from '../types';
 
 const SETTINGS_KEY = 'kestrel_settings_v4';
 const FAVORITES_CHANNELS_KEY = 'kestrel_fav_channels_v1';
+const RECENT_CHANNELS_KEY = 'kestrel_recent_channels_v1';
+const MAX_RECENT_CHANNELS = 20;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   channelCatalogUrl: 'https://canais-saimo.pages.dev/catalogo.txt',
@@ -58,5 +60,24 @@ export const storageService = {
       window.dispatchEvent(new Event('kestrel_favorites_changed'));
     } catch {}
     return isFav;
+  },
+
+  getRecentChannels(): string[] {
+    try {
+      const data = localStorage.getItem(RECENT_CHANNELS_KEY);
+      return data ? JSON.parse(data) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  recordRecentChannel(channelId: string): string[] {
+    const list = this.getRecentChannels().filter((id) => id !== channelId);
+    list.unshift(channelId);
+    const trimmed = list.slice(0, MAX_RECENT_CHANNELS);
+    try {
+      localStorage.setItem(RECENT_CHANNELS_KEY, JSON.stringify(trimmed));
+    } catch {}
+    return trimmed;
   },
 };
