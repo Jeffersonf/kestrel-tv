@@ -280,11 +280,11 @@ export const FootballView: React.FC<FootballViewProps> = ({
   const liveCount = liveMatches.filter((m) => m.status === 'LIVE').length;
 
   return (
-    <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto lg:px-6 lg:py-4 flex flex-col lg:flex-row lg:items-stretch lg:gap-6 overflow-hidden">
-      {/* Palco Principal do Player de Futebol (58% na TV/Desktop, fixo no topo no Mobile) */}
-      <div className="shrink-0 lg:w-[58%] xl:w-[60%] min-w-0 flex flex-col lg:justify-center bg-[#09090b] lg:bg-transparent">
-        <div className="shrink-0 w-full bg-black lg:bg-transparent">
-          <div className="w-full max-w-[320px] sm:max-w-[440px] lg:max-w-full mx-auto">
+    <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto md:px-4 xl:px-6 md:py-2.5 xl:py-4 flex flex-col md:flex-row md:items-stretch md:gap-4 xl:gap-6 overflow-hidden">
+      {/* Palco Principal do Player de Futebol (56% na TV 960x540, 60% em 1440+, fixo no topo no Mobile) */}
+      <div className="shrink-0 md:w-[56%] xl:w-[60%] min-w-0 flex flex-col md:justify-center bg-[#09090b] md:bg-transparent">
+        <div className="shrink-0 w-full bg-black md:bg-transparent">
+          <div className="w-full max-w-[320px] sm:max-w-[420px] md:max-w-full mx-auto">
             {activeChannel ? (
               <VideoPlayer
                 key={`foot_${activeChannel.id}`}
@@ -295,7 +295,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
                 onNextChannel={handleNextChannel}
               />
             ) : (
-              <div className="w-full aspect-video bg-zinc-950 border-b lg:border border-white/[0.1] lg:rounded-2xl flex flex-col items-center justify-center gap-2 text-zinc-500">
+              <div className="w-full aspect-video bg-zinc-950 border-b md:border border-white/[0.1] md:rounded-2xl flex flex-col items-center justify-center gap-2 text-zinc-500">
                 <Trophy className="w-8 h-8" strokeWidth={1.5} />
                 <p className="text-xs font-medium">Nenhum canal de esportes carregado</p>
               </div>
@@ -305,53 +305,53 @@ export const FootballView: React.FC<FootballViewProps> = ({
 
         {/* Faixa do canal esportivo atual */}
         {activeChannel && (
-          <div className="shrink-0 px-3 sm:px-4 lg:px-0 py-2 lg:pt-3.5 border-b lg:border-b-0 border-white/[0.08] bg-[#09090b] lg:bg-transparent">
-            <div className="lg:bg-zinc-900/75 lg:border lg:border-white/[0.09] lg:rounded-2xl lg:p-4 flex items-center justify-between gap-2 sm:gap-3">
-              <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
-                <div className="px-2 py-0.5 lg:px-2.5 lg:py-1 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-400 font-mono font-bold text-[11px] lg:text-xs tabular-nums shrink-0 flex items-center gap-1">
+          <div className="shrink-0 px-3 sm:px-4 md:px-0 py-2 md:pt-2.5 xl:pt-3.5 border-b md:border-b-0 border-white/[0.08] bg-[#09090b] md:bg-transparent">
+            <div className="md:bg-zinc-900/75 md:border md:border-white/[0.09] md:rounded-2xl md:p-2.5 xl:p-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 xl:gap-3 min-w-0 flex-1">
+                <div className="px-2 py-0.5 xl:px-2.5 xl:py-1 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-400 font-mono font-bold text-[10px] xl:text-xs tabular-nums shrink-0 flex items-center gap-1">
                   <Trophy className="w-3 h-3" />
                   <span>ESP</span>
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <h1 className="text-xs sm:text-sm lg:text-lg font-bold tracking-tight text-white truncate">
+                    <h1 className="text-xs sm:text-sm xl:text-lg font-bold tracking-tight text-white truncate">
                       {activeChannel.name}
                     </h1>
-                    <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-600/15 border border-red-500/30 text-[10px] font-bold uppercase tracking-wider text-red-300 shrink-0">
+                    <span className="hidden sm:inline-flex items-center gap-1 px-1.5 xl:px-2 py-0.5 rounded-md bg-red-600/15 border border-red-500/30 text-[9px] xl:text-[10px] font-bold uppercase tracking-wider text-red-300 shrink-0">
                       <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                       Ao vivo
                     </span>
                   </div>
-                  <p className="hidden lg:block text-xs text-zinc-400 mt-0.5">
+                  <p className="hidden xl:block text-xs text-zinc-400 mt-0.5">
                     Clique em qualquer jogo da agenda ao lado para sintonizar direto no canal que vai passar.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={handlePrevChannel}
                   disabled={sportsChannels.length === 0}
-                  className="h-8 lg:h-9 px-2.5 lg:px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.09] text-xs font-semibold text-zinc-200 flex items-center gap-0.5 disabled:opacity-40"
+                  className="h-8 xl:h-9 px-2 xl:px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.09] text-xs font-semibold text-zinc-200 flex items-center gap-0.5 disabled:opacity-40"
                 >
                   <ChevronLeft className="w-4 h-4" />
-                  <span className="hidden sm:inline">CH-</span>
+                  <span className="hidden xl:inline">CH-</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleNextChannel}
                   disabled={sportsChannels.length === 0}
-                  className="h-8 lg:h-9 px-2.5 lg:px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.09] text-xs font-semibold text-zinc-200 flex items-center gap-0.5 disabled:opacity-40"
+                  className="h-8 xl:h-9 px-2 xl:px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.09] text-xs font-semibold text-zinc-200 flex items-center gap-0.5 disabled:opacity-40"
                 >
-                  <span className="hidden sm:inline">CH+</span>
+                  <span className="hidden xl:inline">CH+</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onToggleFavorite(activeChannel.id)}
                   aria-label={isCurrentFav ? 'Remover dos favoritos' : 'Favoritar canal'}
-                  className={`h-8 lg:h-9 px-2.5 lg:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1 ${
+                  className={`h-8 xl:h-9 px-2 xl:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1 ${
                     isCurrentFav
                       ? 'bg-red-600/15 border-red-500/60 text-red-400'
                       : 'bg-zinc-900 hover:bg-zinc-800 border-white/[0.09] text-zinc-300'
@@ -363,7 +363,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
                   type="button"
                   onClick={handleToggleFullscreen}
                   title="Tela cheia (F)"
-                  className="hidden lg:inline-flex h-9 px-3.5 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-white items-center gap-1.5 shadow-sm shadow-red-600/25"
+                  className="hidden md:inline-flex h-8 xl:h-9 px-2.5 xl:px-3.5 rounded-xl bg-red-600 hover:bg-red-500 text-[11px] xl:text-xs font-semibold text-white items-center gap-1.5 shadow-sm shadow-red-600/25"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
                   <span>Tela cheia</span>
@@ -375,7 +375,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
       </div>
 
       {/* Painel Direito TV: Agenda de Jogos (com Marcar Jogo) + Todos os Canais de Esportes */}
-      <aside className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden bg-zinc-950 lg:bg-zinc-900/55 lg:border lg:border-white/[0.09] lg:rounded-2xl px-3 sm:px-4 lg:p-4 pt-2.5">
+      <aside className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden bg-zinc-950 md:bg-zinc-900/55 md:border md:border-white/[0.09] md:rounded-2xl px-3 sm:px-4 md:p-3 xl:p-4 pt-2.5">
         {/* Abas internas + botão + Marcar jogo */}
         <div className="flex items-center justify-between gap-2 mb-2.5 shrink-0 flex-wrap">
           <div className="flex items-center gap-1 bg-zinc-900/90 border border-white/[0.08] p-1 rounded-xl">
