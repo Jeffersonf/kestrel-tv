@@ -1,20 +1,18 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  Trophy,
   Calendar,
   Plus,
-  AlarmClock,
+  Bell,
   Trash2,
   Play,
   RefreshCw,
   X,
-  ChevronLeft,
-  ChevronRight,
   Star,
   Maximize2,
   ArrowLeft,
-  Radio,
   Tv,
+  Layers,
+  Check,
 } from 'lucide-react';
 import type { Channel } from '../../types';
 import {
@@ -35,6 +33,13 @@ interface FootballViewProps {
   recentChannelIds?: string[];
   onToggleFavorite: (channelId: string) => void;
   epgVersion?: number;
+}
+
+interface SourceControlState {
+  currentIndex: number;
+  total: number;
+  sources: { name: string }[];
+  selectSource: (idx: number) => void;
 }
 
 type GuideFilter = 'all' | 'live' | 'marked';
@@ -77,12 +82,18 @@ export const FootballView: React.FC<FootballViewProps> = ({
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(
     () => sportsChannels[0] || channels[0] || null
   );
-  // Por padrão abre direto no Guia de Jogos estilo UniTV; ao clicar num jogo entra no Player do jogo
   const [watchingMatch, setWatchingMatch] = useState<FootballMatch | null>(null);
   const [guideFilter, setGuideFilter] = useState<GuideFilter>('all');
+  const [sourceControl, setSourceControl] = useState<SourceControlState | null>(null);
+  const [showSourcePicker, setShowSourcePicker] = useState(false);
 
-  const [liveMatches, setLiveMatches] = useState<FootballMatch[]>([]);
-  const [loadingAgenda, setLoadingAgenda] = useState(true);
+  // Carregamento instantâneo via cache local + atualização rápida em 2 requests (~300ms)
+  const [liveMatches, setLiveMatches] = useState<FootballMatch[]>(() =>
+    footballService.getCachedScheduleSync()
+  );
+  const [loadingAgenda, setLoadingAgenda] = useState(
+    () => footballService.getCachedScheduleSync().length === 0
+  );
   const [customMatches, setCustomMatches] = useState<FootballMatch[]>(() =>
     footballScheduleStorage.getCustomMatches()
   );
@@ -93,7 +104,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
     footballScheduleStorage.getChannelOverrides()
   );
 
-  // Modal/formulário rápido de marcar jogo
+  // Formulário de marcar jogo
   const [showAddForm, setShowAddForm] = useState(false);
   const [homeInput, setHomeInput] = useState('');
   const [awayInput, setAwayInput] = useState('');
@@ -102,6 +113,10 @@ export const FootballView: React.FC<FootballViewProps> = ({
   const [selectedChannelIdInput, setSelectedChannelIdInput] = useState('');
 
   const handleBackFallback = useCallback(() => {
+    if (showSourcePicker) {
+      setShowSourcePicker(false);
+      return true;
+    }
     if (showAddForm) {
       setShowAddForm(false);
       return true;
@@ -111,7 +126,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
       return true;
     }
     return false;
-  }, [watchingMatch, showAddForm]);
+  }, [showSourcePicker, watchingMatch, showAddForm]);
 
   const {
     stageRef,
@@ -249,57 +264,44 @@ export const FootballView: React.FC<FootballViewProps> = ({
   const markedCount = allMatches.filter((m) => m.isCustom || pinnedIds.includes(m.id)).length;
   const liveCount = allMatches.filter((m) => m.status === 'LIVE').length;
 
-  // MODO PLAYER DO JOGO (quando clica em um confronto do Guia de Jogos — mesmo layout UniTV)
+  // MODO ASSISTIR JOGO (Player limpo à direita + canais de esportes à esquerda)
   if (watchingMatch) {
     return (
-      <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto md:px-4 xl:px-7 md:pb-3 xl:pb-5 md:pt-1 flex flex-col md:flex-row md:items-stretch md:gap-4 xl:gap-6 overflow-hidden">
-        {/* Lista de Canais de Esportes à esquerda estilo UniTV */}
-        <aside className="order-2 md:order-1 flex-1 md:flex-none md:w-[31%] xl:w-[28%] min-h-0 min-w-0 flex flex-col overflow-hidden md:rounded-xl bg-[#0b1322]/85 backdrop-blur-md border-t md:border border-white/[0.1] shadow-2xl">
-          <div className="shrink-0 bg-gradient-to-r from-[#5d151b] via-[#4f1318] to-[#3f0f15] border-b border-white/[0.1] px-3 py-2 xl:py-2.5 flex items-center justify-between gap-2">
+      <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto md:px-4 xl:px-7 md:py-3 xl:py-4 flex flex-col md:flex-row md:items-stretch md:gap-4 xl:gap-6 overflow-hidden">
+        <aside className="order-2 md:order-1 flex-1 md:flex-none md:w-[31%] xl:w-[28%] min-h-0 min-w-0 flex flex-col overflow-hidden bg-[#11131b] md:rounded-xl border-t md:border border-white/[0.08]">
+          <div className="shrink-0 h-10 xl:h-11 px-2.5 border-b border-white/[0.08] flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setWatchingMatch(null)}
-              className="h-7 px-2.5 rounded-lg bg-black/30 hover:bg-black/50 text-xs font-bold text-amber-300 inline-flex items-center gap-1"
+              className="h-7 px-2.5 rounded-lg bg-[#1a1d28] hover:bg-[#232736] text-xs font-semibold text-white inline-flex items-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Guia de jogos</span>
+              <span>Jogos</span>
             </button>
-            <span className="text-xs font-bold text-white/90 truncate">
+            <span className="text-xs font-semibold text-zinc-400">
               Esportes ({sportsChannels.length})
             </span>
           </div>
 
           <div
             data-channel-list="true"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-white/[0.07]"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-white/[0.05]"
           >
-            {sportsChannels.map((ch, idx) => {
+            {sportsChannels.slice(0, 60).map((ch, idx) => {
               const isSelected = activeChannel?.id === ch.id;
               return (
-                <div
+                <button
                   key={ch.id}
-                  role="button"
-                  tabIndex={0}
+                  type="button"
                   onClick={() => {
-                    if (isSelected) {
-                      handleToggleFullscreen();
-                    } else {
-                      setSelectedChannel(ch);
-                    }
+                    if (isSelected) handleToggleFullscreen();
+                    else setSelectedChannel(ch);
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedChannel(ch);
-                    }
-                  }}
-                  className={`px-3 py-2 xl:py-2.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-gradient-to-r from-red-600/85 via-red-600/65 to-red-900/40 text-white'
-                      : 'text-zinc-100 hover:bg-white/[0.07]'
+                  className={`w-full text-left px-3 py-2 flex items-center gap-2.5 ${
+                    isSelected ? 'bg-[#e50914] text-white' : 'text-zinc-200 hover:bg-white/[0.05]'
                   }`}
                 >
-                  <div className="w-10 h-7 rounded-md bg-white/[0.06] flex items-center justify-center shrink-0 overflow-hidden p-0.5">
+                  <div className="w-9 h-6 rounded bg-white/[0.06] flex items-center justify-center shrink-0 overflow-hidden p-0.5">
                     {ch.logo ? (
                       <img
                         src={ch.logo}
@@ -308,27 +310,26 @@ export const FootballView: React.FC<FootballViewProps> = ({
                         className="max-w-full max-h-full object-contain"
                       />
                     ) : (
-                      <Tv className="w-4 h-4 text-zinc-400" />
+                      <Tv className="w-3.5 h-3.5 opacity-60" />
                     )}
                   </div>
-                  <span className="text-xs font-mono text-zinc-400 tabular-nums shrink-0">
+                  <span className="text-[11px] font-mono text-zinc-400 tabular-nums shrink-0">
                     {idx + 1}
                   </span>
                   <span className="text-xs xl:text-sm font-semibold truncate">{ch.name}</span>
-                </div>
+                </button>
               );
             })}
           </div>
         </aside>
 
-        {/* Player gigante do jogo à direita */}
-        <div className="order-1 md:order-2 shrink-0 md:flex-1 min-w-0 flex flex-col justify-center">
+        <div className="order-1 md:order-2 shrink-0 md:flex-1 min-w-0 flex flex-col justify-center gap-2 xl:gap-3">
           <div
             ref={stageRef}
             className={
               isFullscreen
                 ? 'fixed inset-0 z-50 bg-black w-screen h-screen'
-                : 'w-full bg-black md:rounded-t-xl overflow-hidden md:border-x md:border-t border-white/[0.1] shadow-2xl'
+                : 'w-full bg-black md:rounded-xl overflow-hidden md:border border-white/[0.08]'
             }
           >
             <div className={isFullscreen ? 'w-full h-full' : 'w-full'}>
@@ -351,53 +352,80 @@ export const FootballView: React.FC<FootballViewProps> = ({
                   epgVersion={epgVersion}
                   onSelectChannel={setSelectedChannel}
                   onToggleFavorite={onToggleFavorite}
+                  onSourceStateChange={setSourceControl}
                 />
               )}
             </div>
           </div>
 
           {activeChannel && (
-            <div className="shrink-0 bg-black/50 backdrop-blur-md border-b md:border-x md:border-b border-white/[0.1] md:rounded-b-xl px-4 py-2.5 flex items-center justify-between gap-3">
+            <div className="shrink-0 bg-[#11131b] border-b md:border border-white/[0.08] md:rounded-xl px-4 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="text-xs text-amber-300 font-semibold truncate">
+                <div className="text-[11px] text-zinc-400 truncate">
                   {watchingMatch.homeTeam.name} × {watchingMatch.awayTeam.name} ·{' '}
                   {watchingMatch.league}
                 </div>
-                <div className="text-sm xl:text-xl font-bold text-white truncate">
+                <div className="text-sm xl:text-lg font-bold text-white truncate">
                   {activeChannel.name}
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handlePrevChannel}
-                  className="h-8 xl:h-9 px-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 text-zinc-200"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNextChannel}
-                  className="h-8 xl:h-9 px-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 text-zinc-200"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+              <div className="flex items-center gap-2 shrink-0 relative">
                 <button
                   type="button"
                   onClick={() => onToggleFavorite(activeChannel.id)}
-                  className={`h-8 xl:h-9 px-2 rounded-lg border ${
+                  className={`h-8 xl:h-9 w-8 xl:w-9 rounded-lg border flex items-center justify-center ${
                     isCurrentFav
-                      ? 'bg-amber-400/20 border-amber-400/70 text-amber-300'
-                      : 'bg-white/[0.08] border-white/10 text-zinc-200'
+                      ? 'bg-amber-400/15 border-amber-400/60 text-amber-300'
+                      : 'bg-[#1a1d28] border-white/10 text-zinc-300'
                   }`}
                 >
                   <Star className={`w-4 h-4 ${isCurrentFav ? 'fill-amber-300' : ''}`} />
                 </button>
+
+                {sourceControl && sourceControl.total > 1 && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowSourcePicker((v) => !v)}
+                      className="h-8 xl:h-9 px-2.5 rounded-lg bg-[#1a1d28] border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5"
+                    >
+                      <Layers className="w-3.5 h-3.5 text-[#e50914]" />
+                      <span className="tabular-nums">
+                        Fonte {sourceControl.currentIndex + 1}/{sourceControl.total}
+                      </span>
+                    </button>
+                    {showSourcePicker && (
+                      <div className="absolute right-0 bottom-11 w-56 max-h-52 overflow-y-auto rounded-xl bg-[#161822] border border-white/15 p-1.5 space-y-1 z-40">
+                        {sourceControl.sources.map((src, idx) => (
+                          <button
+                            key={`${src.name}_${idx}`}
+                            type="button"
+                            onClick={() => {
+                              sourceControl.selectSource(idx);
+                              setShowSourcePicker(false);
+                            }}
+                            className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 ${
+                              idx === sourceControl.currentIndex
+                                ? 'bg-[#e50914] text-white font-semibold'
+                                : 'text-zinc-300 hover:bg-white/10'
+                            }`}
+                          >
+                            <span className="truncate">{src.name}</span>
+                            {idx === sourceControl.currentIndex && (
+                              <Check className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleToggleFullscreen}
-                  className="h-8 xl:h-9 px-3 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-bold text-white inline-flex items-center gap-1.5"
+                  className="h-8 xl:h-9 px-3 rounded-lg bg-[#e50914] hover:bg-red-600 text-xs font-bold text-white inline-flex items-center gap-1.5"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
                   <span>Tela cheia</span>
@@ -410,33 +438,45 @@ export const FootballView: React.FC<FootballViewProps> = ({
     );
   }
 
-  // MODO PADRÃO DA ABA JOGOS: GUIA DE JOGOS EXATO DO UNITV (3 blocos coloridos à esquerda + faixas largas à direita)
+  // AGENDA DE JOGOS LIMPA E RÁPIDA (Grid 2 colunas legível na TV)
   return (
-    <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto px-3 sm:px-4 md:px-5 xl:px-7 pb-3 xl:pb-5 pt-0.5 flex flex-col overflow-hidden">
-      {/* Cabeçalho estilo UniTV: "Guia de jogos" à esquerda + instrução e botões à direita */}
-      <div className="shrink-0 flex items-center justify-between gap-3 mb-2.5 xl:mb-3.5">
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 xl:w-8 xl:h-8 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-400 flex items-center justify-center">
-            <Trophy className="w-3.5 h-3.5 xl:w-4 xl:h-4" />
-          </div>
-          <h1 className="text-sm sm:text-base xl:text-xl font-bold text-white tracking-tight">
-            Guia de jogos
-          </h1>
+    <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto px-3 sm:px-5 xl:px-7 py-3 xl:py-4 flex flex-col overflow-hidden">
+      {/* Barra superior limpa */}
+      <div className="shrink-0 flex items-center justify-between gap-3 mb-3 flex-wrap">
+        <div className="flex items-center gap-1.5">
+          {(
+            [
+              { id: 'all', label: `Todos (${allMatches.length})` },
+              { id: 'live', label: `Ao Vivo (${liveCount})` },
+              { id: 'marked', label: `Marcados (${markedCount})` },
+            ] as const
+          ).map((pill) => {
+            const active = guideFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setGuideFilter(pill.id)}
+                className={`h-8 xl:h-9 px-3.5 rounded-lg text-xs xl:text-sm font-semibold ${
+                  active
+                    ? 'bg-[#e50914] text-white'
+                    : 'bg-[#141620] text-zinc-400 hover:text-white border border-white/[0.08]'
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="hidden lg:inline text-xs text-zinc-300/80">
-            Clique em um confronto para sintonizar · Use o despertador para marcar
-          </span>
-
           <button
             type="button"
             onClick={handleRefreshAgenda}
-            title="Atualizar jogos"
-            className="h-8 xl:h-9 px-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 text-xs font-semibold text-zinc-200 inline-flex items-center gap-1.5"
+            aria-label="Atualizar jogos"
+            className="h-8 xl:h-9 w-8 xl:w-9 rounded-lg bg-[#141620] hover:bg-[#1e2130] border border-white/[0.08] text-zinc-300 flex items-center justify-center"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingAgenda ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">Atualizar</span>
+            <RefreshCw className={`w-4 h-4 ${loadingAgenda ? 'animate-spin' : ''}`} />
           </button>
 
           <button
@@ -447,19 +487,19 @@ export const FootballView: React.FC<FootballViewProps> = ({
                 setSelectedChannelIdInput(selectableBroadcastChannels[0].id);
               }
             }}
-            className="h-8 xl:h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white inline-flex items-center gap-1.5 shadow-md shadow-emerald-900/40"
+            className="h-8 xl:h-9 px-3 rounded-lg bg-[#1a1d28] hover:bg-[#252938] border border-white/15 text-xs xl:text-sm font-semibold text-white inline-flex items-center gap-1.5"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4 text-[#e50914]" />
             <span>Marcar jogo</span>
           </button>
         </div>
       </div>
 
-      {/* Formulário rápido para marcar jogo personalizado */}
+      {/* Formulário rápido para marcar jogo */}
       {showAddForm && (
         <form
           onSubmit={handleAddCustomMatch}
-          className="shrink-0 mb-3 p-3 rounded-2xl bg-[#0e192d]/95 border border-emerald-400/45 grid grid-cols-1 md:grid-cols-6 gap-2 items-center"
+          className="shrink-0 mb-3 p-3 rounded-xl bg-[#11131b] border border-white/15 grid grid-cols-1 md:grid-cols-6 gap-2 items-center"
         >
           <input
             type="text"
@@ -467,7 +507,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
             value={homeInput}
             onChange={(e) => setHomeInput(e.target.value)}
             placeholder="Mandante (ex: Santos)"
-            className="h-9 px-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder-zinc-400"
+            className="h-9 px-3 rounded-lg bg-[#0a0b0f] border border-white/10 text-xs text-white placeholder-zinc-500"
           />
           <input
             type="text"
@@ -475,29 +515,29 @@ export const FootballView: React.FC<FootballViewProps> = ({
             value={awayInput}
             onChange={(e) => setAwayInput(e.target.value)}
             placeholder="Visitante (ex: Palmeiras)"
-            className="h-9 px-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder-zinc-400"
+            className="h-9 px-3 rounded-lg bg-[#0a0b0f] border border-white/10 text-xs text-white placeholder-zinc-500"
           />
           <input
             type="datetime-local"
             value={dateTimeInput}
             onChange={(e) => setDateTimeInput(e.target.value)}
-            className="h-9 px-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
+            className="h-9 px-3 rounded-lg bg-[#0a0b0f] border border-white/10 text-xs text-white"
           />
           <input
             type="text"
             value={leagueInput}
             onChange={(e) => setLeagueInput(e.target.value)}
             placeholder="Campeonato (opcional)"
-            className="h-9 px-3 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder-zinc-400"
+            className="h-9 px-3 rounded-lg bg-[#0a0b0f] border border-white/10 text-xs text-white placeholder-zinc-500"
           />
           <select
             value={selectedChannelIdInput || selectableBroadcastChannels[0]?.id || ''}
             onChange={(e) => setSelectedChannelIdInput(e.target.value)}
             aria-label="Canal do jogo"
-            className="h-9 px-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white"
+            className="h-9 px-2.5 rounded-lg bg-[#0a0b0f] border border-white/10 text-xs text-white"
           >
             {selectableBroadcastChannels.map((ch) => (
-              <option key={ch.id} value={ch.id} className="bg-zinc-950">
+              <option key={ch.id} value={ch.id} className="bg-[#0a0b0f]">
                 {ch.name}
               </option>
             ))}
@@ -505,14 +545,14 @@ export const FootballView: React.FC<FootballViewProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="submit"
-              className="flex-1 h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white"
+              className="flex-1 h-9 px-3 rounded-lg bg-[#e50914] hover:bg-red-600 text-xs font-bold text-white"
             >
               Salvar
             </button>
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className="h-9 w-9 rounded-xl bg-white/10 hover:bg-white/20 text-zinc-200 flex items-center justify-center"
+              className="h-9 w-9 rounded-lg bg-[#1a1d28] text-zinc-300 flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -520,87 +560,38 @@ export const FootballView: React.FC<FootballViewProps> = ({
         </form>
       )}
 
-      {/* Corpo principal estilo UniTV: 3 blocos grandes coloridos à esquerda + faixas largas à direita */}
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-3 xl:gap-5 overflow-hidden">
-        {/* 3 Blocos quadrados coloridos vibrantes (Verde = Todos, Laranja = Ao Vivo, Azul = Marcados) */}
-        <div className="shrink-0 md:w-32 xl:w-44 grid grid-cols-3 md:grid-cols-1 md:grid-rows-3 gap-2 xl:gap-3">
-          <button
-            type="button"
-            onClick={() => setGuideFilter('all')}
-            className={`rounded-xl p-2.5 md:p-3 flex md:flex-col items-center justify-center gap-1.5 md:gap-2 transition-all text-white font-bold shadow-lg ${
-              guideFilter === 'all'
-                ? 'bg-gradient-to-br from-[#29d163] to-[#128f42] ring-2 ring-amber-300 scale-[1.01]'
-                : 'bg-gradient-to-br from-[#1b9c4a]/80 to-[#0e6b32]/80 opacity-85 hover:opacity-100'
-            }`}
-          >
-            <Calendar className="w-5 h-5 md:w-9 md:h-9 xl:w-12 xl:h-12 drop-shadow" strokeWidth={2} />
-            <span className="text-xs xl:text-base tracking-tight">
-              Todos <span className="opacity-80 font-mono text-[10px] xl:text-xs">({allMatches.length})</span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setGuideFilter('live')}
-            className={`rounded-xl p-2.5 md:p-3 flex md:flex-col items-center justify-center gap-1.5 md:gap-2 transition-all text-white font-bold shadow-lg ${
-              guideFilter === 'live'
-                ? 'bg-gradient-to-br from-[#ffa51f] to-[#ea580c] ring-2 ring-amber-200 scale-[1.01]'
-                : 'bg-gradient-to-br from-[#d97706]/80 to-[#b45309]/80 opacity-85 hover:opacity-100'
-            }`}
-          >
-            <Radio className="w-5 h-5 md:w-9 md:h-9 xl:w-12 xl:h-12 drop-shadow" strokeWidth={2} />
-            <span className="text-xs xl:text-base tracking-tight">
-              Ao Vivo <span className="opacity-85 font-mono text-[10px] xl:text-xs">({liveCount})</span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setGuideFilter('marked')}
-            className={`rounded-xl p-2.5 md:p-3 flex md:flex-col items-center justify-center gap-1.5 md:gap-2 transition-all text-white font-bold shadow-lg ${
-              guideFilter === 'marked'
-                ? 'bg-gradient-to-br from-[#22b8f0] to-[#0284c7] ring-2 ring-amber-200 scale-[1.01]'
-                : 'bg-gradient-to-br from-[#0284c7]/80 to-[#0369a1]/80 opacity-85 hover:opacity-100'
-            }`}
-          >
-            <AlarmClock className="w-5 h-5 md:w-9 md:h-9 xl:w-12 xl:h-12 drop-shadow" strokeWidth={2} />
-            <span className="text-xs xl:text-base tracking-tight">
-              Marcados <span className="opacity-85 font-mono text-[10px] xl:text-xs">({markedCount})</span>
-            </span>
-          </button>
-        </div>
-
-        {/* Faixas horizontais largas de jogos (idênticas ao Guia de Jogos do UniTV) */}
-        <div
-          data-channel-list="true"
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2 xl:space-y-3 pr-0.5 pb-4"
-        >
-          {loadingAgenda && filteredMatches.length === 0 ? (
-            <div className="h-full min-h-[220px] flex flex-col items-center justify-center gap-3 text-sm text-zinc-300 bg-white/[0.04] rounded-2xl border border-white/[0.08]">
-              <div className="w-8 h-8 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
-              <span>Carregando jogos ao vivo e próximos...</span>
-            </div>
-          ) : filteredMatches.length === 0 ? (
-            <div className="h-full min-h-[220px] flex flex-col items-center justify-center gap-3 text-center px-6 bg-white/[0.04] rounded-2xl border border-dashed border-white/[0.12]">
-              <Calendar className="w-9 h-9 text-zinc-500" />
-              <p className="text-sm font-medium text-zinc-200">
-                {guideFilter === 'live'
-                  ? 'Nenhum jogo rolando neste exato momento.'
-                  : guideFilter === 'marked'
-                  ? 'Você ainda não marcou nenhum jogo.'
-                  : 'Nenhum jogo encontrado.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowAddForm(true)}
-                className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white inline-flex items-center gap-1.5"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Marcar um jogo</span>
-              </button>
-            </div>
-          ) : (
-            filteredMatches.map((match) => {
+      {/* Grade de jogos limpa (2 colunas na TV) */}
+      <div
+        data-channel-list="true"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-4"
+      >
+        {loadingAgenda && filteredMatches.length === 0 ? (
+          <div className="h-60 flex flex-col items-center justify-center gap-2.5 text-xs text-zinc-400">
+            <div className="w-7 h-7 border-2 border-zinc-700 border-t-[#e50914] rounded-full animate-spin" />
+            <span>Carregando jogos...</span>
+          </div>
+        ) : filteredMatches.length === 0 ? (
+          <div className="h-60 flex flex-col items-center justify-center gap-3 text-center px-4 bg-[#11131b] rounded-xl border border-white/[0.07]">
+            <Calendar className="w-8 h-8 text-zinc-600" />
+            <p className="text-sm text-zinc-300">
+              {guideFilter === 'live'
+                ? 'Nenhum jogo ao vivo agora.'
+                : guideFilter === 'marked'
+                ? 'Nenhum jogo marcado ainda.'
+                : 'Nenhum jogo disponível no momento.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowAddForm(true)}
+              className="h-9 px-4 rounded-lg bg-[#e50914] text-xs font-bold text-white inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Marcar jogo</span>
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 xl:gap-3.5">
+            {filteredMatches.map((match) => {
               const matchedChannel = findChannelForMatch(
                 match,
                 channels,
@@ -623,42 +614,54 @@ export const FootballView: React.FC<FootballViewProps> = ({
                       handleTuneMatch(match);
                     }
                   }}
-                  className={`group relative rounded-xl overflow-hidden border cursor-pointer transition-all grid grid-cols-[118px_1fr_auto] sm:grid-cols-[150px_1fr_auto] xl:grid-cols-[200px_1fr_auto] items-stretch focus-visible:border-amber-400 ${
+                  className={`rounded-xl p-3 xl:p-4 border cursor-pointer flex flex-col gap-2.5 ${
                     isLiveMatch
-                      ? 'bg-gradient-to-r from-[#3a121b]/95 via-[#181f33]/92 to-[#141b2d]/92 border-red-500/55 hover:border-amber-400'
-                      : 'bg-[#1a2234]/80 hover:bg-[#222d44]/90 border-white/[0.09] hover:border-amber-400/80'
+                      ? 'bg-[#1a1216] border-[#e50914]/50 hover:border-white'
+                      : 'bg-[#11131b] border-white/[0.08] hover:border-white/50'
                   }`}
                 >
-                  {/* Bloco esquerdo da faixa: Campeonato + Canal que vai passar */}
-                  <div className="bg-white/[0.05] border-r border-white/[0.07] px-2.5 xl:px-4 py-2.5 xl:py-3.5 flex flex-col items-center justify-center text-center gap-1.5">
-                    <span className="text-[11px] xl:text-sm font-semibold text-zinc-200 leading-tight line-clamp-2">
-                      {match.league}
-                    </span>
+                  {/* Topo: Campeonato + Lembrete */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {isLiveMatch && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#e50914] text-[10px] font-bold uppercase text-white shrink-0">
+                          {match.statusText}
+                        </span>
+                      )}
+                      <span className="text-[11px] xl:text-xs font-medium text-zinc-400 truncate">
+                        {match.league}
+                      </span>
+                    </div>
 
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="w-full flex items-center justify-center"
-                    >
-                      <select
-                        aria-label={`Canal de ${match.homeTeam.name} x ${match.awayTeam.name}`}
-                        value={matchedChannel?.id || ''}
-                        onChange={(e) => handleOverrideChannel(match.id, e.target.value)}
-                        className="max-w-full h-6 px-1.5 rounded-md bg-black/45 border border-red-500/35 text-[10px] xl:text-[11px] font-bold text-amber-300 focus:outline-none focus:ring-1 focus:ring-amber-400 truncate"
-                      >
-                        {selectableBroadcastChannels.map((ch) => (
-                          <option key={ch.id} value={ch.id} className="bg-zinc-950 text-white">
-                            ▶ {ch.name}
-                          </option>
-                        ))}
-                      </select>
+                    <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                      {!match.isCustom ? (
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePin(match.id)}
+                          aria-label={isPinned ? 'Desmarcar' : 'Marcar jogo'}
+                          className={`p-1 rounded-md ${
+                            isPinned ? 'text-amber-300' : 'text-zinc-500 hover:text-zinc-200'
+                          }`}
+                        >
+                          <Bell className={`w-3.5 h-3.5 ${isPinned ? 'fill-amber-300' : ''}`} />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomMatch(match.id)}
+                          aria-label="Remover jogo"
+                          className="p-1 rounded-md text-zinc-500 hover:text-red-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Centro da faixa: Time A + Escudo | Horário GIGANTE + Data | Escudo + Time B */}
-                  <div className="px-3 xl:px-6 py-2.5 xl:py-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2.5 sm:gap-4 xl:gap-6 min-w-0">
-                    {/* Mandante */}
-                    <div className="flex items-center justify-end gap-2 xl:gap-3.5 min-w-0">
-                      <span className="text-xs sm:text-sm xl:text-lg font-semibold text-white truncate text-right">
+                  {/* Centro: Escudos grandes + Horário/Placar */}
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                    <div className="flex items-center justify-end gap-2.5 min-w-0">
+                      <span className="text-xs xl:text-base font-semibold text-white truncate text-right">
                         {match.homeTeam.name}
                       </span>
                       {match.homeTeam.logo && (
@@ -666,95 +669,72 @@ export const FootballView: React.FC<FootballViewProps> = ({
                           src={match.homeTeam.logo}
                           alt=""
                           loading="lazy"
-                          className="w-8 h-8 sm:w-9 sm:h-9 xl:w-12 xl:h-12 object-contain shrink-0 drop-shadow"
+                          className="w-8 h-8 xl:w-10 xl:h-10 object-contain shrink-0"
                         />
                       )}
                     </div>
 
-                    {/* Horário / Placar grande ao centro (igual UniTV) */}
-                    <div className="text-center min-w-[66px] sm:min-w-[82px] xl:min-w-[100px] shrink-0">
+                    <div className="text-center min-w-[64px] shrink-0">
                       {isLiveMatch ? (
-                        <>
-                          <div className="text-base sm:text-lg xl:text-2xl font-black font-mono text-white tabular-nums leading-none">
-                            {match.homeTeam.score ?? 0} - {match.awayTeam.score ?? 0}
-                          </div>
-                          <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-red-600 text-[9px] xl:text-[11px] font-bold text-white uppercase">
-                            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                            {match.statusText}
-                          </span>
-                        </>
+                        <div className="text-base xl:text-xl font-black font-mono text-white tabular-nums">
+                          {match.homeTeam.score ?? 0} - {match.awayTeam.score ?? 0}
+                        </div>
                       ) : (
                         <>
-                          <div className="text-base sm:text-lg xl:text-2xl font-extrabold font-mono text-white tabular-nums leading-none">
+                          <div className="text-base xl:text-xl font-bold font-mono text-white tabular-nums leading-none">
                             {time}
                           </div>
-                          <div className="text-[11px] xl:text-sm font-mono text-zinc-300 mt-1 tabular-nums">
+                          <div className="text-[10px] xl:text-xs font-mono text-zinc-500 mt-0.5 tabular-nums">
                             {date}
                           </div>
                         </>
                       )}
                     </div>
 
-                    {/* Visitante */}
-                    <div className="flex items-center justify-start gap-2 xl:gap-3.5 min-w-0">
+                    <div className="flex items-center justify-start gap-2.5 min-w-0">
                       {match.awayTeam.logo && (
                         <img
                           src={match.awayTeam.logo}
                           alt=""
                           loading="lazy"
-                          className="w-8 h-8 sm:w-9 sm:h-9 xl:w-12 xl:h-12 object-contain shrink-0 drop-shadow"
+                          className="w-8 h-8 xl:w-10 xl:h-10 object-contain shrink-0"
                         />
                       )}
-                      <span className="text-xs sm:text-sm xl:text-lg font-semibold text-white truncate">
+                      <span className="text-xs xl:text-base font-semibold text-white truncate">
                         {match.awayTeam.name}
                       </span>
                     </div>
                   </div>
 
-                  {/* Direita da faixa: Despertador (igual UniTV) + ícone play */}
-                  <div
-                    className="pr-2.5 xl:pr-4 py-2 flex flex-col items-end justify-between shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {!match.isCustom ? (
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePin(match.id)}
-                        title={isPinned ? 'Cancelar lembrete' : 'Agendar lembrete'}
-                        className={`p-1.5 rounded-lg transition-colors ${
-                          isPinned
-                            ? 'text-amber-300 bg-amber-400/20'
-                            : 'text-zinc-300/75 hover:text-amber-300 hover:bg-white/10'
-                        }`}
-                      >
-                        <AlarmClock className="w-4 h-4 xl:w-5 xl:h-5" />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveCustomMatch(match.id)}
-                        title="Remover jogo"
-                        className="p-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-white/10"
-                      >
-                        <Trash2 className="w-4 h-4 xl:w-5 xl:h-5" />
-                      </button>
-                    )}
+                  {/* Rodapé: Canal de transmissão */}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-200 truncate">
+                      <Play className="w-3 h-3 fill-[#e50914] text-[#e50914] shrink-0" />
+                      <span className="truncate">
+                        {matchedChannel?.name || match.broadcastLabel}
+                      </span>
+                    </span>
 
-                    <button
-                      type="button"
-                      onClick={() => handleTuneMatch(match)}
-                      title={`Assistir em ${matchedChannel?.name || match.broadcastLabel}`}
-                      className="h-7 px-2 xl:px-2.5 rounded-lg bg-red-600/85 hover:bg-red-500 text-white text-[10px] xl:text-xs font-bold inline-flex items-center gap-1"
-                    >
-                      <Play className="w-3 h-3 fill-white" />
-                      <span className="hidden xl:inline">Assistir</span>
-                    </button>
+                    <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                      <select
+                        aria-label="Trocar canal"
+                        value={matchedChannel?.id || ''}
+                        onChange={(e) => handleOverrideChannel(match.id, e.target.value)}
+                        className="h-6 max-w-[120px] px-1.5 rounded bg-[#0a0b0f] border border-white/10 text-[10px] text-zinc-300"
+                      >
+                        {selectableBroadcastChannels.map((ch) => (
+                          <option key={ch.id} value={ch.id} className="bg-[#0a0b0f]">
+                            {ch.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 </div>
               );
-            })
-          )}
-        </div>
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

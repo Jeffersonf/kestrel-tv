@@ -5,7 +5,6 @@ import {
   Pause,
   Volume2,
   VolumeX,
-  Maximize,
   Minimize,
   RefreshCw,
   AlertCircle,
@@ -13,11 +12,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
-  Activity,
-  Database,
   List,
-  Clock,
 } from 'lucide-react';
 import type { Channel, ChannelSource } from '../../types';
 import {
@@ -51,17 +46,17 @@ interface VideoPlayerProps {
   epgVersion?: number;
   onSelectChannel?: (channel: Channel) => void;
   onToggleFavorite?: (channelId: string) => void;
+  /** Permite o pai renderizar o seletor de fonte na barra limpa abaixo do vídeo */
+  onSourceStateChange?: (info: {
+    currentIndex: number;
+    total: number;
+    sources: { name: string }[];
+    selectSource: (idx: number) => void;
+  }) => void;
 }
 
 function isAndroidTvWebView(): boolean {
   return typeof navigator !== 'undefined' && /KestrelTVApp/i.test(navigator.userAgent);
-}
-
-function formatCurrentClock(): string {
-  return new Date().toLocaleTimeString('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({
@@ -81,6 +76,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   epgVersion = 0,
   onSelectChannel,
   onToggleFavorite,
+  onSourceStateChange,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -88,7 +84,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const controlsTimeoutRef = useRef<number | null>(null);
   const retryTimerRef = useRef<number | null>(null);
 
-  // Refs de monitoramento contínuo anti-travamento
+  // Refs para evitar re-renders desnecessários durante reprodução normal
   const lastTimeRef = useRef<number>(0);
   const lastProgressAtRef = useRef<number>(0);
   const playingStableSinceRef = useRef<number | null>(null);
@@ -99,6 +95,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const autoMutedRef = useRef<boolean>(false);
   const isWaitingRetryRef = useRef<boolean>(false);
   const mediaErrorRecoveriesRef = useRef<number>(0);
+  const isLoadingRef = useRef<boolean>(true);
+  const statusNoticeRef = useRef<string | null>(null);
 
   const playableSources = useMemo(() => proxyService.expandSources(sources), [sources]);
 
@@ -112,7 +110,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [currentSourceIndex, setCurrentSourceIndex] = useState(0);
   const [retryTick, setRetryTick] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [showUnmuteNotice, setShowUnmuteNotice] = useState(false);
   const [internalFullscreen, setInternalFullscreen] = useState(false);
@@ -121,11 +118,22 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [reconnectCountdown, setReconnectCountdown] = useState<number | null>(null);
-  const [showControls, setShowControls] = useState(true);
+  const [showControls, setShowControls] = useState(false);
   const [showSourceMenu, setShowSourceMenu] = useState(false);
-  const [bandwidthKbps, setBandwidthKbps] = useState(0);
-  const [bufferedSec, setBufferedSec] = useState(0);
-  const [clockText, setClockText] = useState(formatCurrentClock);
+
+  const setLoadingSafe = useCallback((val: boolean) => {
+    if (isLoadingRef.current !== val) {
+      isLoadingRef.current = val;
+      setIsLoading(val);
+    }
+  }, []);
+
+  const setStatusSafe = useCallback((val: string | null) => {
+    if (statusNoticeRef.current !== val) {
+      statusNoticeRef.current = val;
+      setStatusNotice(val);
+    }
+  }, []);
 
   const isFullscreen =
     controlledFullscreen !== undefined ? controlledFullscreen : internalFullscreen;
@@ -148,12 +156,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     ? 'Nenhuma fonte reproduzível disponível para este canal.'
     : errorMsg;
 
-  // Relógio em tempo real para HUD estilo UniTV na tela cheia
-  useEffect(() => {
-    const id = window.setInterval(() => setClockText(formatCurrentClock()), 20_000);
-    return () => window.clearInterval(id);
-  }, []);
-
   const clearRetryTimer = useCallback(() => {
     if (retryTimerRef.current) {
       window.clearTimeout(retryTimerRef.current);
@@ -169,8 +171,38 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       if (!showSourceMenu && !displayError && !drawerOpen) {
         setShowControls(false);
       }
-    }, 3000);
+    }, 2600);
   }, [showSourceMenu, displayError, drawerOpen]);
+
+  const handleSelectSource = useCallback(
+    (idx: number) => {
+      clearRetryTimer();
+      failoverRef.current = {
+        sourceIndex: idx,
+        sourceCount: playableSources.length,
+        retryInSource: 0,
+        cycle: 1,
+      };
+      setReconnectCountdown(null);
+      setCurrentSourceIndex(idx);
+      setShowSourceMenu(false);
+      setLoadingSafe(true);
+      setErrorMsg(null);
+      setStatusSafe(`Fonte ${idx + 1}/${playableSources.length}...`);
+    },
+    [clearRetryTimer, playableSources.length, setLoadingSafe, setStatusSafe]
+  );
+
+  // Expõe estado de fontes para o pai (evita barra duplicada no modo janela)
+  useEffect(() => {
+    if (!onSourceStateChange) return;
+    onSourceStateChange({
+      currentIndex: currentSourceIndex,
+      total: playableSources.length,
+      sources: playableSources.map((s) => ({ name: s.name })),
+      selectSource: handleSelectSource,
+    });
+  }, [currentSourceIndex, playableSources, handleSelectSource, onSourceStateChange]);
 
   const triggerFailover = useCallback(
     (immediateSwitch = false) => {
@@ -191,10 +223,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
       if (action.type === 'retry-source') {
         isWaitingRetryRef.current = true;
-        setIsLoading(true);
+        setLoadingSafe(true);
         setErrorMsg(null);
         setReconnectCountdown(null);
-        setStatusNotice(action.notice);
+        setStatusSafe(action.notice);
         clearRetryTimer();
         isWaitingRetryRef.current = true;
         retryTimerRef.current = window.setTimeout(() => {
@@ -206,10 +238,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
       if (action.type === 'switch-source') {
         clearRetryTimer();
-        setIsLoading(true);
+        setLoadingSafe(true);
         setErrorMsg(null);
         setReconnectCountdown(null);
-        setStatusNotice(action.notice);
+        setStatusSafe(action.notice);
         if (action.nextState.sourceIndex === currentSourceIndex) {
           setRetryTick((t) => t + 1);
         } else {
@@ -219,15 +251,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       }
 
       clearRetryTimer();
-      setIsLoading(false);
-      setStatusNotice(null);
+      setLoadingSafe(false);
+      setStatusSafe(null);
       setErrorMsg(action.message);
       setReconnectCountdown(PLAYER_RESILIENCE.AUTO_RECONNECT_DELAY_SEC);
     },
-    [clearRetryTimer, currentSourceIndex, playableSources.length]
+    [clearRetryTimer, currentSourceIndex, playableSources.length, setLoadingSafe, setStatusSafe]
   );
 
-  // Contagem regressiva automática quando todas as fontes falham
+  // Reconexão automática em contagem regressiva
   useEffect(() => {
     if (reconnectCountdown === null) return;
     if (reconnectCountdown <= 0) {
@@ -240,8 +272,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         };
         setReconnectCountdown(null);
         setErrorMsg(null);
-        setIsLoading(true);
-        setStatusNotice('Reconectando canal...');
+        setLoadingSafe(true);
+        setStatusSafe('Reconectando...');
         setCurrentSourceIndex(0);
         setRetryTick((t) => t + 1);
       }, 0);
@@ -252,12 +284,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       setReconnectCountdown((prev) => (prev !== null ? prev - 1 : null));
     }, 1_000);
     return () => window.clearTimeout(timer);
-  }, [reconnectCountdown, playableSources.length]);
+  }, [reconnectCountdown, playableSources.length, setLoadingSafe, setStatusSafe]);
 
-  // Reconexão imediata quando a rede/Wi-Fi voltar
+  // Reconexão ao voltar internet
   useEffect(() => {
     const onOnline = () => {
-      if (errorMsg || isLoading) {
+      if (errorMsg || isLoadingRef.current) {
         clearRetryTimer();
         failoverRef.current = {
           sourceIndex: 0,
@@ -267,24 +299,24 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         };
         setErrorMsg(null);
         setReconnectCountdown(null);
-        setIsLoading(true);
-        setStatusNotice('Conexão restaurada — reconectando...');
+        setLoadingSafe(true);
+        setStatusSafe('Reconectando...');
         setCurrentSourceIndex(0);
         setRetryTick((t) => t + 1);
       }
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [clearRetryTimer, errorMsg, isLoading, playableSources.length]);
+  }, [clearRetryTimer, errorMsg, playableSources.length, setLoadingSafe, setStatusSafe]);
 
-  // Se o navegador bloqueou áudio automático, desmuta imediatamente na 1ª interação do controle remoto/teclado
+  // Desmuta automaticamente na primeira tecla caso navegador bloqueie áudio
   useEffect(() => {
     if (!showUnmuteNotice) return;
     const unmuteOnInteraction = () => {
       const v = videoRef.current;
       if (!v || !autoMutedRef.current) return;
       v.muted = false;
-      v.volume = Math.max(v.volume, 0.8);
+      v.volume = 1;
       autoMutedRef.current = false;
       setIsMuted(false);
       setShowUnmuteNotice(false);
@@ -293,7 +325,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return () => window.removeEventListener('keydown', unmuteOnInteraction);
   }, [showUnmuteNotice]);
 
-  // Inicialização e controle do stream (HLS com buffer robusto / vídeo nativo)
+  // Inicialização leve do stream (HLS calibrado para TV Box 2GB RAM)
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !activeSource?.url) return;
@@ -325,7 +357,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     video.removeAttribute('src');
     video.load();
 
-    // No APK Android TV (ou quando usuário não silenciou), garante áudio ligado direto
     if (!userMutedRef.current) {
       video.muted = false;
       video.volume = 1;
@@ -352,10 +383,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         })
         .catch((err: unknown) => {
           const errName = (err as { name?: string } | null)?.name;
-          // AbortError ocorre durante troca rápida de canal/buffer — não muta o vídeo
           if (errName === 'AbortError') return;
 
-          // No APK Android TV, tenta novamente com som antes de considerar mutar
           if (tvApp && attempt < 2) {
             tvUnmuteRetryTimer = window.setTimeout(() => tryAutoPlay(attempt + 1), 350);
             return;
@@ -386,22 +415,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       hls.attachMedia(video);
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        setIsLoading(false);
-        setStatusNotice(null);
+        setLoadingSafe(false);
+        setStatusSafe(null);
         lastProgressAtRef.current = Date.now();
         tryAutoPlay(0);
-      });
-
-      hls.on(Hls.Events.FRAG_LOADED, (_, data) => {
-        setIsLoading(false);
-        setStatusNotice(null);
-        const stats = data?.frag?.stats;
-        if (stats && stats.total > 0 && stats.loading?.end > stats.loading?.start) {
-          const durationSec = (stats.loading.end - stats.loading.start) / 1000;
-          if (durationSec > 0) {
-            setBandwidthKbps(Math.round((stats.total * 8) / 1000 / durationSec));
-          }
-        }
       });
 
       hls.on(Hls.Events.ERROR, (_, data) => {
@@ -410,7 +427,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR ||
             data.details === Hls.ErrorDetails.BUFFER_NUDGE_ON_STALL
           ) {
-            setStatusNotice('Estabilizando buffer...');
+            setStatusSafe('Estabilizando...');
             if (!userPausedRef.current && video.paused) {
               video.play().catch(() => {});
             }
@@ -422,10 +439,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           case Hls.ErrorTypes.MEDIA_ERROR: {
             mediaErrorRecoveriesRef.current += 1;
             if (mediaErrorRecoveriesRef.current === 1) {
-              setStatusNotice('Recuperando decodificação...');
               hls.recoverMediaError();
             } else if (mediaErrorRecoveriesRef.current === 2) {
-              setStatusNotice('Alternando codec de áudio...');
               hls.swapAudioCodec();
               hls.recoverMediaError();
             } else {
@@ -455,8 +470,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       video.addEventListener(
         'loadedmetadata',
         () => {
-          setIsLoading(false);
-          setStatusNotice(null);
+          setLoadingSafe(false);
+          setStatusSafe(null);
           lastProgressAtRef.current = Date.now();
           tryAutoPlay(0);
         },
@@ -470,13 +485,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       tryAutoPlay(0);
     }
 
-    // Watchdog contínuo anti-travamento
+    // Watchdog leve sem causar re-render em reprodução normal
     const watchdogId = window.setInterval(() => {
       const v = videoRef.current;
       if (!v || userPausedRef.current || isWaitingRetryRef.current) return;
-
-      const ahead = getBufferedAheadSeconds(v.buffered, v.currentTime);
-      setBufferedSec(Math.round(ahead));
 
       const now = Date.now();
       const stalledMs = now - lastProgressAtRef.current;
@@ -503,7 +515,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         now - softRecoveredAtRef.current > PLAYER_RESILIENCE.STALL_FAILOVER_MS
       ) {
         softRecoveredAtRef.current = now;
-        setStatusNotice('Estabilizando buffer...');
+        setStatusSafe('Estabilizando...');
+        const ahead = getBufferedAheadSeconds(v.buffered, v.currentTime);
         if (ahead > 0.5) {
           try {
             v.currentTime = v.currentTime + 0.25;
@@ -542,6 +555,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     retryTick,
     clearRetryTimer,
     triggerFailover,
+    setLoadingSafe,
+    setStatusSafe,
   ]);
 
   useEffect(() => {
@@ -551,21 +566,29 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, [controlledFullscreen]);
 
-  const togglePlay = () => {
-    if (isFullscreen && channels.length > 0 && onSelectChannel && !drawerOpen) {
-      // Em tela cheia, clicar/OK sobre o vídeo abre/revela controles ou lista
-      revealControls();
+  const toggleFullscreen = useCallback(async () => {
+    if (controlledToggleFullscreen) {
+      controlledToggleFullscreen();
       return;
     }
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused) {
-      userPausedRef.current = false;
-      lastProgressAtRef.current = Date.now();
-      video.play().catch(() => {});
-    } else {
-      userPausedRef.current = true;
-      video.pause();
+    const el = containerRef.current;
+    if (!el) return;
+    try {
+      if (!document.fullscreenElement) {
+        await el.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      setInternalFullscreen((v) => !v);
+    }
+  }, [controlledToggleFullscreen]);
+
+  const handleVideoClick = () => {
+    if (!isFullscreen) {
+      // No modo janela, clicar no vídeo abre Tela Cheia direto (limpo e intuitivo na TV!)
+      void toggleFullscreen();
+      return;
     }
     revealControls();
   };
@@ -593,49 +616,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     autoMutedRef.current = false;
     setIsMuted(nextMuted);
     if (!nextMuted) {
-      if (video.volume === 0) {
-        video.volume = 1;
-        setVolume(1);
-      }
+      video.volume = 1;
       setShowUnmuteNotice(false);
     }
     revealControls();
   };
 
-  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseFloat(e.target.value);
-    const video = videoRef.current;
-    if (!video) return;
-    video.volume = val;
-    video.muted = val === 0;
-    userMutedRef.current = val === 0;
-    autoMutedRef.current = false;
-    setVolume(val);
-    setIsMuted(val === 0);
-    if (val > 0) setShowUnmuteNotice(false);
-  };
-
-  const toggleFullscreen = useCallback(async () => {
-    if (controlledToggleFullscreen) {
-      controlledToggleFullscreen();
-      revealControls();
-      return;
-    }
-    const el = containerRef.current;
-    if (!el) return;
-    try {
-      if (!document.fullscreenElement) {
-        await el.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
-      }
-    } catch {
-      setInternalFullscreen((v) => !v);
-    }
-    revealControls();
-  }, [controlledToggleFullscreen, revealControls]);
-
-  // Atalhos de TV no player: F (Tela cheia), M (Mudo), OK/Enter ou ← em Tela Cheia abre Drawer UniTV
+  // Atalhos: F (Tela cheia), M (Mudo), OK/Enter ou ← em Tela Cheia abre Drawer
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -657,16 +644,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         userMutedRef.current = nextMuted;
         autoMutedRef.current = false;
         setIsMuted(nextMuted);
-        if (!nextMuted && video.volume === 0) {
+        if (!nextMuted) {
           video.volume = 1;
-          setVolume(1);
+          setShowUnmuteNotice(false);
         }
-        if (!nextMuted) setShowUnmuteNotice(false);
         revealControls();
         return;
       }
 
-      // Em tela cheia (com drawer fechado), OK/Enter ou Seta Esquerda abre o menu lateral de canais estilo UniTV
       if (isFullscreen && !drawerOpen && channels.length > 0 && onSelectChannel) {
         const isButtonFocused = tag === 'BUTTON' && target?.closest('[data-player-controls="true"]');
         if (
@@ -675,7 +660,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         ) {
           e.preventDefault();
           setDrawerOpen(true);
-          return;
         }
       }
     };
@@ -701,35 +685,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       cycle: 1,
     };
     setReconnectCountdown(null);
-    setIsLoading(playableSources.length > 0);
+    setLoadingSafe(playableSources.length > 0);
     setErrorMsg(null);
-    setStatusNotice('Reconectando canal...');
+    setStatusSafe('Reconectando...');
     setCurrentSourceIndex(0);
     setRetryTick((t) => t + 1);
   };
-
-  const handleSelectSource = (idx: number) => {
-    clearRetryTimer();
-    failoverRef.current = {
-      sourceIndex: idx,
-      sourceCount: playableSources.length,
-      retryInSource: 0,
-      cycle: 1,
-    };
-    setReconnectCountdown(null);
-    setCurrentSourceIndex(idx);
-    setShowSourceMenu(false);
-    setIsLoading(true);
-    setErrorMsg(null);
-    setStatusNotice(`Conectando à fonte ${idx + 1}/${playableSources.length}...`);
-  };
-
-  const speedLabel =
-    bandwidthKbps >= 1000
-      ? `${(bandwidthKbps / 1000).toFixed(1)} Mb/s`
-      : bandwidthKbps > 0
-      ? `${bandwidthKbps} kb/s`
-      : null;
 
   const canOpenDrawer = isFullscreen && channels.length > 0 && Boolean(onSelectChannel);
 
@@ -737,9 +698,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     <div
       ref={containerRef}
       data-player-container="true"
-      onMouseMove={revealControls}
-      onTouchStart={revealControls}
-      className={`relative w-full bg-black overflow-hidden select-none group ${
+      onMouseMove={isFullscreen ? revealControls : undefined}
+      onTouchStart={isFullscreen ? revealControls : undefined}
+      className={`relative w-full bg-black overflow-hidden select-none ${
         isFullscreen ? 'h-full' : 'aspect-video'
       }`}
     >
@@ -747,7 +708,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         ref={videoRef}
         playsInline
         poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-        onClick={togglePlay}
+        onClick={handleVideoClick}
         onPlay={() => {
           setIsPlaying(true);
           lastProgressAtRef.current = Date.now();
@@ -755,14 +716,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         onPause={() => setIsPlaying(false)}
         onWaiting={() => {
           if (!userPausedRef.current && hasStartedPlayingRef.current) {
-            setStatusNotice('Carregando buffer...');
+            setStatusSafe('Carregando...');
           }
         }}
         onPlaying={() => {
-          setIsLoading(false);
-          setStatusNotice(null);
+          setLoadingSafe(false);
+          setStatusSafe(null);
           lastProgressAtRef.current = Date.now();
-          revealControls();
         }}
         onTimeUpdate={() => {
           const v = videoRef.current;
@@ -774,14 +734,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               hasStartedPlayingRef.current = true;
               playingStableSinceRef.current = Date.now();
             }
-            setIsLoading(false);
-            setStatusNotice(null);
+            setLoadingSafe(false);
+            setStatusSafe(null);
           }
         }}
         className="w-full h-full object-contain bg-black cursor-pointer"
       />
 
-      {/* Drawer lateral sobreposto de canais estilo UniTV (apenas em Tela Cheia) */}
+      {/* Drawer lateral sólido em Tela Cheia (zero blur = 60fps na TV) */}
       {canOpenDrawer && onSelectChannel && (
         <FullscreenChannelDrawer
           open={drawerOpen}
@@ -791,270 +751,179 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           favorites={favorites}
           recentChannelIds={recentChannelIds}
           epgVersion={epgVersion}
-          onSelectChannel={(ch) => {
-            onSelectChannel(ch);
-          }}
+          onSelectChannel={onSelectChannel}
           onToggleFavorite={onToggleFavorite}
         />
       )}
 
-      {/* HUD superior direito em Tela Cheia estilo UniTV (Relógio + Velocidade + Buffer) */}
-      {isFullscreen && (showControls || drawerOpen) && !displayError && (
-        <div className="absolute top-3.5 right-4 z-40 pointer-events-none flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-black/70 backdrop-blur-md border border-white/10 text-xs xl:text-sm font-mono tabular-nums text-zinc-100 shadow-lg">
-          <span className="inline-flex items-center gap-1.5 font-bold">
-            <Clock className="w-3.5 h-3.5 text-zinc-400" />
-            {clockText}
-          </span>
-          {speedLabel && (
-            <>
-              <span className="text-zinc-600">·</span>
-              <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
-                <Activity className="w-3.5 h-3.5" />
-                {speedLabel}
-              </span>
-            </>
-          )}
-          {bufferedSec > 0 && (
-            <>
-              <span className="text-zinc-600">·</span>
-              <span
-                className={`inline-flex items-center gap-1 font-semibold ${
-                  bufferedSec >= 6 ? 'text-sky-400' : 'text-amber-400'
-                }`}
-              >
-                <Database className="w-3 h-3" />
-                {bufferedSec}s
-              </span>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Aviso tátil quando navegador bloqueia som automático */}
+      {/* Aviso tátil apenas se o navegador web bloquear áudio automático */}
       {showUnmuteNotice && !displayError && (
         <button
           type="button"
           onClick={toggleMute}
-          className={`absolute ${
-            isFullscreen ? 'top-14' : 'top-3'
-          } right-3 z-30 h-9 px-3.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-900 border border-white/15 text-xs font-semibold text-white flex items-center gap-2 shadow-lg transition-all active:scale-95`}
+          className="absolute top-3 right-3 z-30 h-9 px-3.5 rounded-lg bg-[#141620] border border-white/15 text-xs font-semibold text-white flex items-center gap-2"
         >
-          <VolumeX className="w-4 h-4 text-red-500" />
+          <VolumeX className="w-4 h-4 text-[#e50914]" />
           <span>Ativar som</span>
         </button>
       )}
 
-      {/* Aviso discreto de buffer / recuperação durante reprodução */}
+      {/* Aviso discreto durante recuperação sem escurecer o vídeo */}
       {!isLoading && statusNotice && !displayError && !drawerOpen && (
-        <div className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-xl bg-zinc-950/85 backdrop-blur-md border border-white/10 text-[11px] font-medium text-zinc-200 flex items-center gap-2 pointer-events-none">
-          <div className="w-3 h-3 rounded-full border-2 border-zinc-600 border-t-red-500 animate-spin" />
+        <div className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-lg bg-black/80 border border-white/10 text-[11px] font-medium text-zinc-200 flex items-center gap-2 pointer-events-none">
+          <div className="w-3 h-3 rounded-full border-2 border-zinc-600 border-t-[#e50914] animate-spin" />
           <span>{statusNotice}</span>
         </div>
       )}
 
-      {/* Indicador de carregamento inicial / troca de fonte */}
+      {/* Carregamento inicial */}
       {isLoading && !displayError && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/60 pointer-events-none gap-2.5 px-4 text-center">
-          <div className="w-8 h-8 rounded-full border-2 border-zinc-700 border-t-red-600 animate-spin" />
-          <p className="text-xs font-medium text-zinc-200">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/70 pointer-events-none gap-2.5 px-4 text-center">
+          <div className="w-7 h-7 rounded-full border-2 border-zinc-700 border-t-[#e50914] animate-spin" />
+          <p className="text-xs font-medium text-zinc-300">
             {statusNotice || `Carregando ${title}...`}
           </p>
         </div>
       )}
 
-      {/* Estado de erro com reconexão automática para TV */}
+      {/* Erro com reconexão automática */}
       {displayError && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-zinc-950/95 p-5 text-center gap-3">
-          <AlertCircle className="w-8 h-8 text-red-500" strokeWidth={1.75} />
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#0a0b0f]/95 p-5 text-center gap-3">
+          <AlertCircle className="w-8 h-8 text-[#e50914]" strokeWidth={1.75} />
           <div className="max-w-md space-y-1">
-            <h4 className="text-sm font-semibold text-white">Falha na reprodução</h4>
+            <h4 className="text-sm font-semibold text-white">Sinal indisponível</h4>
             <p className="text-xs text-zinc-400">{displayError}</p>
             {reconnectCountdown !== null && reconnectCountdown > 0 && (
-              <p className="text-xs font-mono text-red-400 pt-0.5 tabular-nums">
-                Reconectando automaticamente em {reconnectCountdown}s...
+              <p className="text-xs font-mono text-zinc-300 pt-0.5 tabular-nums">
+                Reconectando em {reconnectCountdown}s...
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
-            <button
-              type="button"
-              onClick={handleRetry}
-              className="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-2 transition-all active:scale-95"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Tentar agora
-            </button>
-            {activeSource?.url && (
-              <a
-                href={activeSource.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-9 px-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-zinc-200 text-xs font-semibold flex items-center gap-1.5 transition-all"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Abrir stream
-              </a>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="h-9 px-4 rounded-lg bg-[#e50914] hover:bg-red-600 text-white text-xs font-semibold flex items-center gap-2"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Tentar agora
+          </button>
         </div>
       )}
 
-      {/* Barra de controles limpa (enxuta em 960px sem nunca cortar botões) */}
-      <div
-        data-player-controls="true"
-        className={`absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 sm:px-4 pt-8 pb-2.5 transition-opacity duration-200 ${
-          (showControls || !isPlaying || showSourceMenu) && !drawerOpen
-            ? 'opacity-100'
-            : 'opacity-0 pointer-events-none'
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          {/* Esquerda: Play, Zapping CH-/CH+, Volume, Telemetria em telas amplas */}
-          <div className="flex items-center gap-1.5 min-w-0">
-            <button
-              type="button"
-              onClick={togglePlayButton}
-              aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
-              className="h-8 w-8 xl:h-9 xl:w-9 shrink-0 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-white flex items-center justify-center transition-all active:scale-95"
-            >
-              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-            </button>
-
-            {onPrevChannel && (
+      {/* Controles APENAS em Tela Cheia (no modo janela o vídeo fica 100% puro e limpo!) */}
+      {isFullscreen && (
+        <div
+          data-player-controls="true"
+          className={`absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-4 pt-10 pb-3 transition-opacity duration-150 ${
+            (showControls || !isPlaying || showSourceMenu) && !drawerOpen
+              ? 'opacity-100'
+              : 'opacity-0 pointer-events-none'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
-                onClick={onPrevChannel}
-                title="Canal anterior"
-                aria-label="Canal anterior"
-                className="h-8 w-8 xl:h-9 xl:w-9 shrink-0 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 flex items-center justify-center transition-all active:scale-95"
+                onClick={togglePlayButton}
+                aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
+                className="h-9 w-9 shrink-0 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-white flex items-center justify-center"
               >
-                <ChevronLeft className="w-4 h-4" />
+                {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
               </button>
-            )}
 
-            {onNextChannel && (
-              <button
-                type="button"
-                onClick={onNextChannel}
-                title="Próximo canal"
-                aria-label="Próximo canal"
-                className="h-8 w-8 xl:h-9 xl:w-9 shrink-0 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 flex items-center justify-center transition-all active:scale-95"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={toggleMute}
-              aria-label={isMuted ? 'Ativar som' : 'Silenciar'}
-              className="h-8 w-8 xl:h-9 xl:w-9 shrink-0 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 flex items-center justify-center transition-all active:scale-95"
-            >
-              {isMuted || volume === 0 ? (
-                <VolumeX className="w-4 h-4 text-red-400" />
-              ) : (
-                <Volume2 className="w-4 h-4" />
-              )}
-            </button>
-
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={isMuted ? 0 : volume}
-              onChange={handleVolumeChange}
-              aria-label="Volume"
-              className="hidden xl:block w-16 accent-red-600 cursor-pointer shrink-0"
-            />
-
-            {!isFullscreen && bufferedSec > 0 && (
-              <div
-                title="Buffer de vídeo acumulado"
-                className={`hidden xl:flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-900/80 border border-white/10 text-[11px] font-mono tabular-nums whitespace-nowrap shrink-0 ${
-                  bufferedSec >= 6 ? 'text-sky-400' : 'text-amber-400'
-                }`}
-              >
-                <Database className="w-3 h-3 shrink-0" />
-                <span>{bufferedSec}s</span>
-              </div>
-            )}
-
-            {!isFullscreen && speedLabel && (
-              <div className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-zinc-900/80 border border-white/10 text-[11px] font-mono text-emerald-400 tabular-nums whitespace-nowrap shrink-0">
-                <Activity className="w-3 h-3 shrink-0" />
-                <span>{speedLabel}</span>
-              </div>
-            )}
-
-            {isFullscreen && (
-              <span className="hidden sm:inline-block ml-1.5 text-xs xl:text-sm font-bold text-white truncate">
-                {title}
-              </span>
-            )}
-          </div>
-
-          {/* Direita: Canais (em Tela Cheia), Seletor de Fontes, Fullscreen */}
-          <div className="flex items-center gap-1.5 shrink-0 relative">
-            {canOpenDrawer && (
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                className="h-8 xl:h-9 px-2.5 xl:px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm shadow-red-600/30 transition-all active:scale-95"
-              >
-                <List className="w-3.5 h-3.5 shrink-0" />
-                <span>Canais (OK)</span>
-              </button>
-            )}
-
-            {playableSources.length > 0 && (
-              <div className="relative shrink-0">
+              {onPrevChannel && (
                 <button
                   type="button"
-                  onClick={() => setShowSourceMenu((v) => !v)}
-                  className="h-8 xl:h-9 px-2.5 xl:px-3 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-[11px] xl:text-xs font-semibold text-zinc-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-95"
+                  onClick={onPrevChannel}
+                  aria-label="Canal anterior"
+                  className="h-9 w-9 shrink-0 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-zinc-200 flex items-center justify-center"
                 >
-                  <Layers className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                  <span className="tabular-nums">
-                    Fonte {currentSourceIndex + 1}/{playableSources.length}
-                  </span>
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
+              )}
 
-                {showSourceMenu && (
-                  <div className="absolute right-0 bottom-11 w-64 max-h-60 overflow-y-auto rounded-xl bg-zinc-950/95 backdrop-blur-md border border-white/10 p-1.5 shadow-2xl space-y-1 z-40">
-                    {playableSources.map((src, idx) => (
-                      <button
-                        key={`${src.url}_${idx}`}
-                        type="button"
-                        onClick={() => handleSelectSource(idx)}
-                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors ${
-                          idx === currentSourceIndex
-                            ? 'bg-red-600/20 text-white font-semibold'
-                            : 'text-zinc-300 hover:bg-zinc-900'
-                        }`}
-                      >
-                        <span className="truncate">{src.name}</span>
-                        {idx === currentSourceIndex && (
-                          <Check className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+              {onNextChannel && (
+                <button
+                  type="button"
+                  onClick={onNextChannel}
+                  aria-label="Próximo canal"
+                  className="h-9 w-9 shrink-0 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-zinc-200 flex items-center justify-center"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              )}
 
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-              className="h-8 w-8 xl:h-9 xl:w-9 shrink-0 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/10 text-zinc-200 flex items-center justify-center transition-all active:scale-95"
-            >
-              {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
-            </button>
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={isMuted ? 'Ativar som' : 'Silenciar'}
+                className="h-9 w-9 shrink-0 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-zinc-200 flex items-center justify-center"
+              >
+                {isMuted ? <VolumeX className="w-4 h-4 text-[#e50914]" /> : <Volume2 className="w-4 h-4" />}
+              </button>
+
+              <span className="ml-1 text-sm font-bold text-white truncate">{title}</span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 relative">
+              {canOpenDrawer && (
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(true)}
+                  className="h-9 px-3 rounded-lg bg-[#e50914] hover:bg-red-600 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <List className="w-4 h-4" />
+                  <span>Canais</span>
+                </button>
+              )}
+
+              {playableSources.length > 1 && (
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowSourceMenu((v) => !v)}
+                    className="h-9 px-3 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-[#e50914]" />
+                    <span className="tabular-nums">
+                      Fonte {currentSourceIndex + 1}/{playableSources.length}
+                    </span>
+                  </button>
+
+                  {showSourceMenu && (
+                    <div className="absolute right-0 bottom-11 w-60 max-h-56 overflow-y-auto rounded-xl bg-[#12141c] border border-white/15 p-1.5 space-y-1 z-40">
+                      {playableSources.map((src, idx) => (
+                        <button
+                          key={`${src.url}_${idx}`}
+                          type="button"
+                          onClick={() => handleSelectSource(idx)}
+                          className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 ${
+                            idx === currentSourceIndex
+                              ? 'bg-[#e50914] text-white font-semibold'
+                              : 'text-zinc-300 hover:bg-white/10'
+                          }`}
+                        >
+                          <span className="truncate">{src.name}</span>
+                          {idx === currentSourceIndex && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label="Sair da tela cheia"
+                className="h-9 w-9 shrink-0 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-zinc-200 flex items-center justify-center"
+              >
+                <Minimize className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

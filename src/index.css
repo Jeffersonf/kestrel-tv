@@ -8,42 +8,32 @@
 
 @layer base {
   body {
-    background-color: #070d19;
-    background-image:
-      radial-gradient(ellipse 68% 55% at 15% 0%, rgba(185, 28, 28, 0.16), transparent 62%),
-      radial-gradient(ellipse 75% 65% at 88% 12%, rgba(29, 78, 216, 0.18), transparent 64%),
-      linear-gradient(180deg, #0b1426 0%, #070d19 52%, #050912 100%);
-    background-attachment: fixed;
+    background-color: #0a0b0f;
     color: #f4f4f5;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Foco dourado de alto contraste para controle remoto (estilo UniTV / YouCine) */
+  /* Foco nítido branco para controle remoto (custo zero de GPU) */
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
   select:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid #f5b041;
+    outline: 2px solid #ffffff;
     outline-offset: 2px;
-    box-shadow: 0 0 0 4px rgba(245, 176, 65, 0.35);
   }
 }
 
-/* Scrollbar discreta */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(7, 13, 25, 0.6);
+  background: #0a0b0f;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
+  background: #272a36;
   border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.32);
 }
 
 .scrollbar-none::-webkit-scrollbar {

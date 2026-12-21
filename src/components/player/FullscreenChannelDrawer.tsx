@@ -107,10 +107,10 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
       list = channels.filter((c) => c.category === selectedCategory);
     }
 
-    return list.slice(0, 250);
+    // Limite enxuto para 60fps instantâneo na Mi Box 3
+    return list.slice(0, 60);
   }, [channels, activeTab, favorites, recentChannelIds, searchQuery, selectedCategory]);
 
-  // Ao abrir, centraliza o foco no canal atual
   useEffect(() => {
     if (!open) return;
     const id = window.setTimeout(() => {
@@ -123,14 +123,12 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
     return () => window.clearTimeout(id);
   }, [open, activeTab, selectedCategory, activeChannelId, visibleChannels]);
 
-  // Mantém o item focado sempre visível no scroll (D-pad TV)
   useEffect(() => {
     if (!open || !listRef.current) return;
     const el = listRef.current.querySelector<HTMLElement>(`[data-drawer-idx="${focusedIdx}"]`);
     el?.scrollIntoView({ block: 'nearest' });
   }, [open, focusedIdx]);
 
-  // Navegação D-pad estilo UniTV enquanto o drawer está aberto
   useEffect(() => {
     if (!open) return;
 
@@ -217,24 +215,24 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
 
   return (
     <div
-      className="absolute inset-0 z-40 flex"
+      className="absolute inset-0 z-40 flex bg-black/40"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      {/* Container esquerdo semitransparente estilo UniTV */}
+      {/* Superfície sólida sem backdrop-blur = 60fps constante em Android TV */}
       <div
-        className="h-full flex bg-zinc-950/92 backdrop-blur-md border-r border-white/15 shadow-2xl shadow-black/90 max-w-[85vw]"
+        className="h-full flex bg-[#11131b] border-r border-white/10 max-w-[85vw]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Rail vertical de 4 ícones à esquerda (Busca, Recentes, Favoritos, Canais) */}
-        <div className="w-12 xl:w-14 shrink-0 border-r border-white/10 bg-black/50 flex flex-col items-center py-3 gap-2">
+        {/* Rail esquerdo com 4 ícones */}
+        <div className="w-12 xl:w-14 shrink-0 border-r border-white/[0.08] bg-[#0b0d13] flex flex-col items-center py-3 gap-2">
           {(
             [
-              { id: 'search', label: 'Buscar', Icon: Search },
-              { id: 'recent', label: 'Recentes', Icon: Clock },
-              { id: 'favorites', label: 'Favoritos', Icon: Star },
               { id: 'channels', label: 'Canais', Icon: List },
+              { id: 'favorites', label: 'Favoritos', Icon: Star },
+              { id: 'recent', label: 'Recentes', Icon: Clock },
+              { id: 'search', label: 'Buscar', Icon: Search },
             ] as const
           ).map(({ id, label, Icon }) => {
             const active = activeTab === id;
@@ -245,118 +243,82 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
                 title={label}
                 aria-label={label}
                 onClick={() => setActiveTab(id)}
-                className={`w-9 h-9 xl:w-10 xl:h-10 rounded-xl flex items-center justify-center transition-all ${
-                  active
-                    ? 'bg-red-600 text-white shadow-md shadow-red-600/35'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/10'
+                className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+                  active ? 'bg-[#e50914] text-white' : 'text-zinc-400 hover:text-white hover:bg-white/10'
                 }`}
               >
-                <Icon className="w-4 h-4 xl:w-5 xl:h-5" />
+                <Icon className="w-4 h-4" />
               </button>
             );
           })}
 
-          <div className="mt-auto">
-            <button
-              type="button"
-              onClick={onClose}
-              title="Fechar lista"
-              aria-label="Fechar lista"
-              className="w-9 h-9 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 flex items-center justify-center"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            title="Fechar"
+            aria-label="Fechar"
+            className="mt-auto w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 flex items-center justify-center"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* Coluna de lista de canais */}
-        <div className="w-[270px] sm:w-[320px] xl:w-[380px] flex flex-col min-h-0">
-          {/* Cabeçalho da categoria / aba */}
-          <div className="shrink-0 px-3 py-2.5 border-b border-white/10 flex items-center justify-between gap-2 bg-white/[0.02]">
+        {/* Coluna de canais */}
+        <div className="w-[260px] sm:w-[310px] xl:w-[360px] flex flex-col min-h-0">
+          <div className="shrink-0 px-3 py-2.5 border-b border-white/[0.08] flex items-center justify-between gap-2">
             {activeTab === 'channels' ? (
               <>
                 <button
                   type="button"
                   onClick={handlePrevCat}
                   aria-label="Categoria anterior"
-                  className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10"
+                  className="p-1 rounded-md text-zinc-400 hover:text-white"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <div className="min-w-0 text-center flex-1">
-                  <div className="text-xs xl:text-sm font-bold text-white truncate">
-                    {selectedCategory}
-                  </div>
-                  <div className="text-[10px] text-zinc-400 tabular-nums">
-                    {visibleChannels.length} canais
-                  </div>
-                </div>
+                <span className="text-xs xl:text-sm font-bold text-white truncate">
+                  {selectedCategory}
+                </span>
                 <button
                   type="button"
                   onClick={handleNextCat}
                   aria-label="Próxima categoria"
-                  className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10"
+                  className="p-1 rounded-md text-zinc-400 hover:text-white"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </>
             ) : (
-              <div className="flex items-center justify-between w-full px-1">
-                <span className="text-xs xl:text-sm font-bold text-white">
-                  {activeTab === 'favorites'
-                    ? 'Favoritos'
-                    : activeTab === 'recent'
-                    ? 'Assistidos Recentemente'
-                    : 'Buscar Canal'}
-                </span>
-                <span className="text-[10px] font-mono text-zinc-400 tabular-nums">
-                  {visibleChannels.length}
-                </span>
-              </div>
+              <span className="text-xs xl:text-sm font-bold text-white px-1">
+                {activeTab === 'favorites'
+                  ? 'Favoritos'
+                  : activeTab === 'recent'
+                  ? 'Recentes'
+                  : 'Buscar canal'}
+              </span>
             )}
           </div>
 
-          {/* Campo de busca quando na aba Buscar */}
           {activeTab === 'search' && (
-            <div className="shrink-0 p-2.5 border-b border-white/10">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Nome ou número do canal..."
-                  className="w-full h-8 pl-8 pr-7 rounded-lg bg-zinc-900 border border-white/15 text-xs text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-500"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+            <div className="shrink-0 p-2 border-b border-white/[0.08]">
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Nome ou número..."
+                className="w-full h-8 px-2.5 rounded-lg bg-[#0b0d13] border border-white/15 text-xs text-white placeholder-zinc-500"
+              />
             </div>
           )}
 
-          {/* Lista de canais com faixa vermelha sólida no selecionado/focado */}
           <div
             ref={listRef}
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-white/[0.06]"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-white/[0.05]"
           >
             {visibleChannels.length === 0 ? (
-              <div className="py-12 px-4 text-center text-xs text-zinc-400 flex flex-col items-center gap-2">
-                <Tv className="w-6 h-6 text-zinc-600" />
-                <span>
-                  {activeTab === 'favorites'
-                    ? 'Nenhum canal favorito ainda.'
-                    : activeTab === 'recent'
-                    ? 'Os canais assistidos aparecerão aqui.'
-                    : 'Nenhum canal encontrado.'}
-                </span>
+              <div className="py-10 px-4 text-center text-xs text-zinc-500">
+                Nenhum canal encontrado.
               </div>
             ) : (
               visibleChannels.map((ch, idx) => {
@@ -373,20 +335,15 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
                     tabIndex={0}
                     onMouseEnter={() => setFocusedIdx(idx)}
                     onClick={() => onSelectChannel(ch)}
-                    className={`px-3 py-2 xl:py-2.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    className={`px-3 py-2 flex items-center gap-2.5 cursor-pointer ${
                       isFocused
-                        ? 'bg-red-600 text-white'
+                        ? 'bg-[#e50914] text-white'
                         : isPlayingChannel
-                        ? 'bg-red-600/20 text-white'
-                        : 'text-zinc-100 hover:bg-white/[0.06]'
+                        ? 'bg-white/[0.08] text-white'
+                        : 'text-zinc-200 hover:bg-white/[0.05]'
                     }`}
                   >
-                    {/* Logo do canal */}
-                    <div
-                      className={`w-10 h-7 xl:w-12 xl:h-8 rounded-md flex items-center justify-center shrink-0 overflow-hidden p-0.5 ${
-                        isFocused ? 'bg-black/25' : 'bg-white/[0.06]'
-                      }`}
-                    >
+                    <div className="w-9 h-6 rounded bg-white/[0.07] flex items-center justify-center shrink-0 overflow-hidden p-0.5">
                       {ch.logo ? (
                         <img
                           src={ch.logo}
@@ -395,53 +352,36 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
                           className="max-w-full max-h-full object-contain"
                         />
                       ) : (
-                        <Tv className="w-4 h-4 opacity-60" />
+                        <Tv className="w-3.5 h-3.5 opacity-60" />
                       )}
                     </div>
 
-                    {/* Número + Nome + Programa EPG */}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        {isPlayingChannel && (
-                          <Play className="w-3 h-3 fill-current shrink-0" />
-                        )}
-                        <span
-                          className={`text-[11px] xl:text-xs font-mono font-bold tabular-nums shrink-0 ${
-                            isFocused ? 'text-white/90' : 'text-zinc-400'
+                        {isPlayingChannel && <Play className="w-3 h-3 fill-current shrink-0" />}
+                        <span className="text-xs xl:text-sm font-semibold truncate">{ch.name}</span>
+                      </div>
+                      {epg?.current?.title && (
+                        <div
+                          className={`text-[10px] truncate ${
+                            isFocused ? 'text-white/80' : 'text-zinc-400'
                           }`}
                         >
-                          {ch.number || idx + 1}
-                        </span>
-                        <span className="text-xs xl:text-sm font-bold truncate">
-                          {ch.name}
-                        </span>
-                      </div>
-                      <div
-                        className={`text-[10px] xl:text-[11px] truncate ${
-                          isFocused ? 'text-white/85' : 'text-zinc-400'
-                        }`}
-                      >
-                        {epg?.current?.title || ch.category}
-                      </div>
+                          {epg.current.title}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Estrela rápida de favorito */}
                     {onToggleFavorite && (
                       <button
                         type="button"
-                        aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar'}
+                        aria-label={isFav ? 'Desfavoritar' : 'Favoritar'}
                         onClick={(e) => {
                           e.stopPropagation();
                           onToggleFavorite(ch.id);
                         }}
-                        className={`p-1 rounded-md shrink-0 ${
-                          isFav
-                            ? isFocused
-                              ? 'text-amber-300'
-                              : 'text-amber-400'
-                            : isFocused
-                            ? 'text-white/60 hover:text-white'
-                            : 'text-zinc-600 hover:text-zinc-300'
+                        className={`p-1 shrink-0 ${
+                          isFav ? 'text-amber-300' : 'text-zinc-600 hover:text-zinc-300'
                         }`}
                       >
                         <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
@@ -453,10 +393,9 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
             )}
           </div>
 
-          {/* Rodapé com dica de controle remoto estilo UniTV */}
-          <div className="shrink-0 px-3 py-2 border-t border-white/10 bg-black/55 text-[10px] text-zinc-400 flex items-center justify-between gap-2">
+          <div className="shrink-0 px-3 py-1.5 border-t border-white/[0.08] bg-[#0b0d13] text-[10px] text-zinc-400 flex justify-between">
             <span>▲▼ Canal · OK Assistir</span>
-            <span>{activeTab === 'channels' ? '◄► Categoria' : 'Voltar Fechar'}</span>
+            <span>Voltar Fechar</span>
           </div>
         </div>
       </div>

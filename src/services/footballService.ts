@@ -38,87 +38,6 @@ const CUSTOM_MATCHES_KEY = 'kestrel_football_custom_matches_v1';
 const PINNED_MATCHES_KEY = 'kestrel_football_pinned_matches_v1';
 const CHANNEL_OVERRIDES_KEY = 'kestrel_football_channel_overrides_v1';
 
-const ESPN_LEAGUES = [
-  {
-    key: 'bra.1',
-    name: 'Brasileirão Série A',
-    keywords: ['premiere', 'sportv', 'globo sp', 'record', 'cazetv'],
-    fallbackLabel: 'Premiere · SporTV · Globo',
-  },
-  {
-    key: 'bra.2',
-    name: 'Brasileirão Série B',
-    keywords: ['espn', 'sportv', 'band', 'redetv'],
-    fallbackLabel: 'ESPN · SporTV · Band',
-  },
-  {
-    key: 'bra.camp.paulista',
-    name: 'Paulistão',
-    keywords: ['cazetv', 'tnt', 'record', 'max', 'premiere'],
-    fallbackLabel: 'CazéTV · TNT · Record',
-  },
-  {
-    key: 'conmebol.libertadores',
-    name: 'Libertadores',
-    keywords: ['espn', 'globo sp', 'paramount', 'sportv'],
-    fallbackLabel: 'ESPN · Globo · Paramount+',
-  },
-  {
-    key: 'conmebol.sudamericana',
-    name: 'Sul-Americana',
-    keywords: ['espn', 'sbt', 'paramount'],
-    fallbackLabel: 'ESPN · SBT · Paramount+',
-  },
-  {
-    key: 'uefa.champions',
-    name: 'Champions League',
-    keywords: ['tnt', 'space', 'max', 'sbt'],
-    fallbackLabel: 'TNT · Space · SBT',
-  },
-  {
-    key: 'uefa.europa',
-    name: 'Europa League',
-    keywords: ['cazetv', 'band sports', 'band'],
-    fallbackLabel: 'CazéTV · Band',
-  },
-  {
-    key: 'eng.1',
-    name: 'Premier League',
-    keywords: ['espn', 'espn 2', 'espn 4'],
-    fallbackLabel: 'ESPN',
-  },
-  {
-    key: 'esp.1',
-    name: 'La Liga',
-    keywords: ['espn', 'espn 2', 'espn 4'],
-    fallbackLabel: 'ESPN',
-  },
-  {
-    key: 'ita.1',
-    name: 'Serie A Italiana',
-    keywords: ['espn', 'espn 2', 'cazetv'],
-    fallbackLabel: 'ESPN · CazéTV',
-  },
-  {
-    key: 'ger.1',
-    name: 'Bundesliga',
-    keywords: ['cazetv', 'sportv', 'canal goat'],
-    fallbackLabel: 'CazéTV · SporTV · GOAT',
-  },
-  {
-    key: 'fra.1',
-    name: 'Ligue 1',
-    keywords: ['cazetv', 'cazetv 2'],
-    fallbackLabel: 'CazéTV',
-  },
-  {
-    key: 'por.1',
-    name: 'Liga Portugal',
-    keywords: ['espn', 'sport tv 1', 'sport tv 2'],
-    fallbackLabel: 'ESPN · Sport TV',
-  },
-] as const;
-
 const SPORTS_NAME_REGEX =
   /\b(sportv|espn|premiere|caze\s*tv|cazetv|band\s*sports?|combate|ufc|ge\s*tv|canal\s*goat|n\s*sports|sportynet|tnt\s*sports?|amazon\s*prime|paramount\+?|max\b|sport\s*tv|eurosport|dazn|nba|nfl|f[oó]rmula\s*1|golf\s*channel|lnf\s*tv|eleven|a\s*bola|benfica\s*tv|porto\s*canal|canal\s*11|woohoo|x\s*sports|fish\s*tv|canal\s*off)\b/i;
 
@@ -383,7 +302,72 @@ export const footballScheduleStorage = {
 
 let cachedSchedule: FootballMatch[] | null = null;
 let cachedAt = 0;
-const SCHEDULE_TTL_MS = 3 * 60 * 1000;
+const SCHEDULE_TTL_MS = 5 * 60 * 1000;
+const SCHEDULE_CACHE_KEY = 'kestrel_football_schedule_cache_v2';
+
+function mapSlugToLeagueInfo(slugRaw: string): {
+  key: string;
+  name: string;
+  keywords: string[];
+  fallbackLabel: string;
+  priority: number;
+} {
+  const s = (slugRaw || '').toLowerCase();
+  if (s.includes('brasileir') && s.includes('serie-b')) {
+    return { key: 'bra.2', name: 'Brasileirão Série B', keywords: ['espn', 'sportv', 'band'], fallbackLabel: 'ESPN · SporTV', priority: 2 };
+  }
+  if (s.includes('brasileir') || s.includes('brazil') || s.includes('bra.1')) {
+    return { key: 'bra.1', name: 'Brasileirão', keywords: ['premiere', 'sportv', 'globo sp', 'cazetv'], fallbackLabel: 'Premiere · SporTV · Globo', priority: 1 };
+  }
+  if (s.includes('paulista')) {
+    return { key: 'bra.camp.paulista', name: 'Paulistão', keywords: ['cazetv', 'tnt', 'record', 'premiere'], fallbackLabel: 'CazéTV · TNT · Record', priority: 1 };
+  }
+  if (s.includes('libertadores')) {
+    return { key: 'conmebol.libertadores', name: 'Libertadores', keywords: ['espn', 'globo sp', 'paramount', 'sportv'], fallbackLabel: 'ESPN · Globo', priority: 1 };
+  }
+  if (s.includes('sudamericana') || s.includes('sul-americana')) {
+    return { key: 'conmebol.sudamericana', name: 'Sul-Americana', keywords: ['espn', 'sbt', 'paramount'], fallbackLabel: 'ESPN · SBT', priority: 2 };
+  }
+  if (s.includes('champions')) {
+    return { key: 'uefa.champions', name: 'Champions League', keywords: ['tnt', 'space', 'max', 'sbt'], fallbackLabel: 'TNT · Space · SBT', priority: 1 };
+  }
+  if (s.includes('europa-league')) {
+    return { key: 'uefa.europa', name: 'Europa League', keywords: ['cazetv', 'band sports', 'band'], fallbackLabel: 'CazéTV · Band', priority: 3 };
+  }
+  if (s.includes('premier-league') && !s.includes('south-african')) {
+    return { key: 'eng.1', name: 'Premier League', keywords: ['espn', 'espn 2', 'espn 4'], fallbackLabel: 'ESPN', priority: 2 };
+  }
+  if (s.includes('laliga') || s.includes('la-liga')) {
+    return { key: 'esp.1', name: 'La Liga', keywords: ['espn', 'espn 2', 'espn 4'], fallbackLabel: 'ESPN', priority: 2 };
+  }
+  if (s.includes('italian-serie-a')) {
+    return { key: 'ita.1', name: 'Serie A Italiana', keywords: ['espn', 'espn 2', 'cazetv'], fallbackLabel: 'ESPN · CazéTV', priority: 3 };
+  }
+  if (s.includes('german-bundesliga') && !s.includes('2-bundesliga')) {
+    return { key: 'ger.1', name: 'Bundesliga', keywords: ['cazetv', 'sportv', 'canal goat'], fallbackLabel: 'CazéTV · SporTV', priority: 3 };
+  }
+  if (s.includes('ligue-1') || s.includes('french')) {
+    return { key: 'fra.1', name: 'Ligue 1', keywords: ['cazetv', 'cazetv 2'], fallbackLabel: 'CazéTV', priority: 4 };
+  }
+  if (s.includes('portuguese')) {
+    return { key: 'por.1', name: 'Liga Portugal', keywords: ['espn', 'sport tv 1', 'sport tv 2'], fallbackLabel: 'ESPN · Sport TV', priority: 4 };
+  }
+  if (s.includes('saudi')) {
+    return { key: 'sau.1', name: 'Campeonato Saudita', keywords: ['band sports', 'canal goat', 'band'], fallbackLabel: 'BandSports · GOAT', priority: 4 };
+  }
+  const cleanName = slugRaw
+    .replace(/^\d{4}(-\d{2})?-/, '')
+    .replace(/-/g, ' ')
+    .replace(/\b\w/g, (l) => l.toUpperCase())
+    .trim();
+  return {
+    key: 'other',
+    name: cleanName || 'Futebol Internacional',
+    keywords: ['espn', 'sportv', 'cazetv'],
+    fallbackLabel: 'ESPN · SporTV',
+    priority: 6,
+  };
+}
 
 /**
  * Mantém somente jogos atuais (AO VIVO) e futuros, descartando jogos já encerrados ou passados.
@@ -413,6 +397,23 @@ export const footballService = {
   invalidateCache(): void {
     cachedSchedule = null;
     cachedAt = 0;
+    try {
+      localStorage.removeItem(SCHEDULE_CACHE_KEY);
+    } catch {}
+  },
+
+  getCachedScheduleSync(): FootballMatch[] {
+    if (cachedSchedule) return filterActiveAndUpcomingMatches(cachedSchedule);
+    try {
+      const raw = localStorage.getItem(SCHEDULE_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { ts: number; items: FootballMatch[] };
+        if (Array.isArray(parsed.items)) {
+          return filterActiveAndUpcomingMatches(parsed.items);
+        }
+      }
+    } catch {}
+    return [];
   },
 
   async fetchSchedule(forceRefresh = false): Promise<FootballMatch[]> {
@@ -422,20 +423,16 @@ export const footballService = {
 
     const now = new Date();
     const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-    const dayAfter = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000);
-    const dateQueries = ['', `?dates=${formatEspnDateParam(tomorrow)}`, `?dates=${formatEspnDateParam(dayAfter)}`];
+    // Apenas 2 requisições unificadas (hoje + amanhã) — responde em ~300ms até em Android TV 2GB RAM
+    const dateQueries = ['', `?dates=${formatEspnDateParam(tomorrow)}`];
 
-    const parseLeagueEvents = (
-      events: any[],
-      league: (typeof ESPN_LEAGUES)[number]
-    ): FootballMatch[] => {
-      const results: FootballMatch[] = [];
+    const parseUnifiedEvents = (events: any[]): Array<FootballMatch & { _priority: number }> => {
+      const results: Array<FootballMatch & { _priority: number }> = [];
       for (const ev of events) {
         const comp = ev.competitions?.[0];
         const statusType = String(comp?.status?.type?.name || '');
         const statusState = String(comp?.status?.type?.state || '').toLowerCase();
 
-        // Ignora jogos encerrados, adiados ou cancelados
         if (
           statusState === 'post' ||
           statusType.includes('FINAL') ||
@@ -446,16 +443,20 @@ export const footballService = {
           continue;
         }
 
-        const competitors = Array.isArray(comp?.competitors) ? comp.competitors : [];
-        const home = competitors.find((c: any) => c.homeAway === 'home') || competitors[0] || {};
-        const away = competitors.find((c: any) => c.homeAway === 'away') || competitors[1] || {};
-
+        const slug = String(ev?.season?.slug || '');
+        const leagueInfo = mapSlugToLeagueInfo(slug);
+        // Mantém as principais ligas assistidas no Brasil (ou qualquer jogo ao vivo)
         const isLive =
           statusState === 'in' ||
           statusType.includes('IN_PROGRESS') ||
           statusType.includes('HALFTIME');
-        const status: 'LIVE' | 'SCHEDULED' = isLive ? 'LIVE' : 'SCHEDULED';
+        if (!isLive && leagueInfo.priority > 5) continue;
 
+        const competitors = Array.isArray(comp?.competitors) ? comp.competitors : [];
+        const home = competitors.find((c: any) => c.homeAway === 'home') || competitors[0] || {};
+        const away = competitors.find((c: any) => c.homeAway === 'away') || competitors[1] || {};
+
+        const status: 'LIVE' | 'SCHEDULED' = isLive ? 'LIVE' : 'SCHEDULED';
         const matchDate = new Date(ev.date);
         const { dateStr, timeStr } = formatDateTimeLabels(matchDate);
         const clock = comp?.status?.displayClock ? ` ${comp.status.displayClock}` : '';
@@ -478,12 +479,12 @@ export const footballService = {
           }
         }
 
-        const channelKeywords = mapBroadcastNamesToKeywords(rawBroadcasts, league.keywords);
+        const channelKeywords = mapBroadcastNamesToKeywords(rawBroadcasts, leagueInfo.keywords);
 
         results.push({
           id: String(ev.id),
-          league: league.name,
-          leagueKey: league.key,
+          league: leagueInfo.name,
+          leagueKey: leagueInfo.key,
           dateStr,
           timeStr,
           rawDate: String(ev.date || ''),
@@ -500,35 +501,34 @@ export const footballService = {
             score: isLive && away?.score !== undefined ? String(away.score) : undefined,
           },
           channelKeywords,
-          broadcastLabel: league.fallbackLabel,
+          broadcastLabel: leagueInfo.fallbackLabel,
+          _priority: leagueInfo.priority,
         });
       }
       return results;
     };
 
-    const requests = ESPN_LEAGUES.flatMap((league) =>
-      dateQueries.map(async (qs) => {
-        const controller = new AbortController();
-        const timer = globalThis.setTimeout(() => controller.abort(), 7_000);
-        try {
-          const res = await fetch(
-            `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.key}/scoreboard${qs}`,
-            { signal: controller.signal }
-          );
-          if (!res.ok) return [] as FootballMatch[];
-          const data = (await res.json()) as { events?: any[] };
-          return parseLeagueEvents(Array.isArray(data.events) ? data.events : [], league);
-        } catch {
-          return [] as FootballMatch[];
-        } finally {
-          globalThis.clearTimeout(timer);
-        }
-      })
-    );
+    const requests = dateQueries.map(async (qs) => {
+      const controller = new AbortController();
+      const timer = globalThis.setTimeout(() => controller.abort(), 4_500);
+      try {
+        const res = await fetch(
+          `https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard${qs}`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) return [] as Array<FootballMatch & { _priority: number }>;
+        const data = (await res.json()) as { events?: any[] };
+        return parseUnifiedEvents(Array.isArray(data.events) ? data.events : []);
+      } catch {
+        return [] as Array<FootballMatch & { _priority: number }>;
+      } finally {
+        globalThis.clearTimeout(timer);
+      }
+    });
 
     const fetchedLists = await Promise.all(requests);
     const seen = new Set<string>();
-    const combined: FootballMatch[] = [];
+    const combined: Array<FootballMatch & { _priority: number }> = [];
     for (const list of fetchedLists) {
       for (const m of list) {
         if (seen.has(m.id)) continue;
@@ -537,15 +537,24 @@ export const footballService = {
       }
     }
 
-    const activeOnly = filterActiveAndUpcomingMatches(combined);
+    const activeOnly = filterActiveAndUpcomingMatches(combined) as Array<
+      FootballMatch & { _priority: number }
+    >;
     activeOnly.sort((a, b) => {
       if (a.status === 'LIVE' && b.status !== 'LIVE') return -1;
       if (a.status !== 'LIVE' && b.status === 'LIVE') return 1;
-      return new Date(a.rawDate).getTime() - new Date(b.rawDate).getTime();
+      const timeDiff = new Date(a.rawDate).getTime() - new Date(b.rawDate).getTime();
+      if (Math.abs(timeDiff) > 60 * 60 * 1000) return timeDiff;
+      return (a._priority ?? 5) - (b._priority ?? 5);
     });
 
-    cachedSchedule = activeOnly;
+    const clean: FootballMatch[] = activeOnly.slice(0, 60).map(({ _priority: _p, ...rest }) => rest);
+
+    cachedSchedule = clean;
     cachedAt = Date.now();
-    return activeOnly;
+    try {
+      localStorage.setItem(SCHEDULE_CACHE_KEY, JSON.stringify({ ts: cachedAt, items: clean }));
+    } catch {}
+    return clean;
   },
 };

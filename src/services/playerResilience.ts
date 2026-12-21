@@ -130,45 +130,64 @@ export function getBufferedAheadSeconds(
 }
 
 /**
- * Configuração otimizada do hls.js com buffer anti-travamento e políticas de retry.
+ * Configuração leve e estável do hls.js otimizada para Android TV / Smart TV:
+ * mantém ~10s de buffer suave sem rajadas de 50 Mb/s nem estouro de RAM.
  */
 export function buildResilientHlsConfig(isLive: boolean): Partial<HlsConfig> {
   return {
     enableWorker: true,
     lowLatencyMode: false,
-    // Buffer robusto para evitar engasgos em TVs e redes instáveis
-    backBufferLength: 30,
-    maxBufferLength: isLive ? 45 : 60,
-    maxMaxBufferLength: isLive ? 90 : 120,
-    maxBufferSize: 80 * 1000 * 1000,
-    maxBufferHole: 1.0,
+    // Buffer equilibrado: absorve oscilações sem travar TV Box de 2GB RAM nem dar pico de banda
+    backBufferLength: 4,
+    maxBufferLength: isLive ? 10 : 18,
+    maxMaxBufferLength: isLive ? 18 : 30,
+    maxBufferSize: 16 * 1000 * 1000,
+    maxBufferHole: 0.8,
     highBufferWatchdogPeriod: 2,
     nudgeOffset: 0.2,
-    nudgeMaxRetry: 8,
-    // Folga segura atrás da borda ao vivo (~12–18s de buffer) para absorver oscilações
-    liveSyncDurationCount: 5,
-    liveMaxLatencyDurationCount: 14,
-    startFragPrefetch: true,
+    nudgeMaxRetry: 6,
+    // 3 segmentos atrás da borda ao vivo (~9–12s) — estável e sem rajada agressiva
+    liveSyncDurationCount: 3,
+    liveMaxLatencyDurationCount: 6,
+    startFragPrefetch: false,
+    capLevelToPlayerSize: true,
+    abrEwmaDefaultEstimate: 2_500_000,
     // Políticas de retry automático em nível de rede (manifest, playlist e segmentos)
     manifestLoadPolicy: {
       default: {
-        maxTimeToFirstByteMs: 10_000,
-        maxLoadTimeMs: 12_000,
+        maxTimeToFirstByteMs: 8_000,
+        maxLoadTimeMs: 10_000,
         timeoutRetry: {
-          maxNumRetry: 3,
+          maxNumRetry: 2,
           retryDelayMs: 600,
-          maxRetryDelayMs: 3_000,
+          maxRetryDelayMs: 2_500,
         },
         errorRetry: {
-          maxNumRetry: 3,
+          maxNumRetry: 2,
           retryDelayMs: 700,
-          maxRetryDelayMs: 3_500,
+          maxRetryDelayMs: 2_500,
         },
       },
     },
     playlistLoadPolicy: {
       default: {
-        maxTimeToFirstByteMs: 10_000,
+        maxTimeToFirstByteMs: 8_000,
+        maxLoadTimeMs: 10_000,
+        timeoutRetry: {
+          maxNumRetry: 2,
+          retryDelayMs: 600,
+          maxRetryDelayMs: 2_500,
+        },
+        errorRetry: {
+          maxNumRetry: 2,
+          retryDelayMs: 700,
+          maxRetryDelayMs: 2_500,
+        },
+      },
+    },
+    fragLoadPolicy: {
+      default: {
+        maxTimeToFirstByteMs: 8_000,
         maxLoadTimeMs: 12_000,
         timeoutRetry: {
           maxNumRetry: 3,
@@ -178,23 +197,7 @@ export function buildResilientHlsConfig(isLive: boolean): Partial<HlsConfig> {
         errorRetry: {
           maxNumRetry: 3,
           retryDelayMs: 700,
-          maxRetryDelayMs: 3_500,
-        },
-      },
-    },
-    fragLoadPolicy: {
-      default: {
-        maxTimeToFirstByteMs: 10_000,
-        maxLoadTimeMs: 16_000,
-        timeoutRetry: {
-          maxNumRetry: 4,
-          retryDelayMs: 600,
-          maxRetryDelayMs: 3_500,
-        },
-        errorRetry: {
-          maxNumRetry: 4,
-          retryDelayMs: 700,
-          maxRetryDelayMs: 4_000,
+          maxRetryDelayMs: 3_000,
         },
       },
     },

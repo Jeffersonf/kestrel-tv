@@ -61,10 +61,14 @@ describe('playerResilience', () => {
     expect(getBufferedAheadSeconds(ranges, 50)).toBe(0);
   });
 
-  it('builds a resilient live HLS config with generous anti-freeze buffer and retries', () => {
+  it('builds a lightweight TV-safe live HLS config without excessive memory or bandwidth spikes', () => {
     const cfg = buildResilientHlsConfig(true);
-    expect(cfg.maxBufferLength).toBeGreaterThanOrEqual(45);
-    expect(cfg.liveSyncDurationCount).toBeGreaterThanOrEqual(5);
+    expect(cfg.maxBufferLength).toBeGreaterThanOrEqual(8);
+    expect(cfg.maxBufferLength).toBeLessThanOrEqual(15);
+    expect(cfg.maxBufferSize).toBeLessThanOrEqual(20 * 1000 * 1000);
+    expect(cfg.backBufferLength).toBeLessThanOrEqual(8);
+    expect(cfg.liveSyncDurationCount).toBeGreaterThanOrEqual(3);
+    expect(cfg.startFragPrefetch).toBe(false);
     expect(cfg.lowLatencyMode).toBe(false);
     expect(cfg.fragLoadPolicy?.default.errorRetry?.maxNumRetry).toBeGreaterThanOrEqual(3);
     expect(PLAYER_RESILIENCE.MAX_RETRIES_PER_SOURCE).toBeGreaterThanOrEqual(2);
