@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { NavigationShell, type NavTab } from './components/layout/NavigationShell';
 import { LiveTvView } from './components/tv/LiveTvView';
 import { FavoritesView } from './components/layout/FavoritesView';
@@ -7,6 +7,7 @@ import { FootballView } from './components/football/FootballView';
 import { catalogService } from './services/catalogService';
 import { epgService } from './services/epgService';
 import { storageService } from './services/storageService';
+import { filterSportsChannels } from './services/footballService';
 import { prioritizeMainChannels, findOpeningChannel } from './services/channelPriority';
 import type { Channel } from './types';
 
@@ -19,12 +20,17 @@ export function App() {
     const initial = prioritizeMainChannels(catalogService.getFallbackChannels());
     return findOpeningChannel(initial);
   });
+  const [selectedSportChannel, setSelectedSportChannel] = useState<Channel | null>(null);
+  const [searchTriggerTick, setSearchTriggerTick] = useState(0);
+
   const hasUserSelectedRef = useRef(false);
   const [favorites, setFavorites] = useState<string[]>(() => storageService.getFavoriteChannels());
   const [recentChannelIds, setRecentChannelIds] = useState<string[]>(() =>
     storageService.getRecentChannels()
   );
   const [epgVersion, setEpgVersion] = useState(0);
+
+  const sportsChannels = useMemo(() => filterSportsChannels(channels), [channels]);
 
   const loadCatalogAndEpg = useCallback((forceRefresh = false) => {
     if (forceRefresh) catalogService.invalidateCache();
@@ -55,7 +61,6 @@ export function App() {
   useEffect(() => {
     loadCatalogAndEpg(false);
 
-    // Atualiza barra de progresso do EPG a cada minuto
     const epgTick = window.setInterval(() => {
       setEpgVersion((v) => v + 1);
     }, 60_000);
@@ -66,6 +71,11 @@ export function App() {
   const handleSelectChannel = useCallback((ch: Channel) => {
     hasUserSelectedRef.current = true;
     setSelectedChannel(ch);
+    setRecentChannelIds(storageService.recordRecentChannel(ch.id));
+  }, []);
+
+  const handleSelectSportChannel = useCallback((ch: Channel) => {
+    setSelectedSportChannel(ch);
     setRecentChannelIds(storageService.recordRecentChannel(ch.id));
   }, []);
 
@@ -82,10 +92,23 @@ export function App() {
     [handleSelectChannel]
   );
 
+  const handleQuickSearch = useCallback(() => {
+    setActiveTab('tv');
+    setSearchTriggerTick((t) => t + 1);
+  }, []);
+
+  const activeSportChannel = useMemo(() => {
+    if (selectedSportChannel) {
+      return sportsChannels.find((c) => c.id === selectedSportChannel.id) || selectedSportChannel;
+    }
+    return sportsChannels[0] || channels[0] || null;
+  }, [selectedSportChannel, sportsChannels, channels]);
+
   return (
     <NavigationShell
       activeTab={activeTab}
       onTabChange={setActiveTab}
+      onQuickSearch={handleQuickSearch}
       favoritesCount={favorites.length}
       channelsCount={channels.length}
     >
@@ -98,6 +121,7 @@ export function App() {
           recentChannelIds={recentChannelIds}
           onToggleFavorite={handleToggleFavorite}
           epgVersion={epgVersion}
+          searchTriggerTick={searchTriggerTick}
         />
       )}
 
@@ -108,6 +132,20 @@ export function App() {
           recentChannelIds={recentChannelIds}
           onToggleFavorite={handleToggleFavorite}
           epgVersion={epgVersion}
+        />
+      )}
+
+      {activeTab === 'sports' && (
+        <LiveTvView
+          key="sports-live-view"
+          channels={sportsChannels.length > 0 ? sportsChannels : channels}
+          selectedChannel={activeSportChannel}
+          onSelectChannel={handleSelectSportChannel}
+          favorites={favorites}
+          recentChannelIds={recentChannelIds}
+          onToggleFavorite={handleToggleFavorite}
+          epgVersion={epgVersion}
+          listTitle="Canais de Esportes"
         />
       )}
 

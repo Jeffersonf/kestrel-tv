@@ -740,9 +740,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       onMouseMove={revealControls}
       onTouchStart={revealControls}
       className={`relative w-full bg-black overflow-hidden select-none group ${
-        isFullscreen
-          ? 'h-full rounded-none border-0'
-          : 'aspect-video rounded-none md:rounded-2xl border-b md:border border-white/[0.1] md:shadow-2xl md:shadow-black/80'
+        isFullscreen ? 'h-full' : 'aspect-video'
       }`}
     >
       <video

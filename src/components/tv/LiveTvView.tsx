@@ -2,21 +2,17 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import {
   Search,
   X,
-  Heart,
+  Star,
   ChevronLeft,
   ChevronRight,
   Clock,
   Tv,
-  LayoutGrid,
-  List,
   Maximize2,
+  Play,
 } from 'lucide-react';
 import type { Channel } from '../../types';
 import { epgService } from '../../services/epgService';
 import { VideoPlayer } from '../player/VideoPlayer';
-import { HorizontalScrollStrip } from '../common/HorizontalScrollStrip';
-import { ChannelRow } from './ChannelRow';
-import { ChannelCard } from './ChannelCard';
 import { TvOSDBanner } from './TvOSDBanner';
 import { useTvFullscreen } from '../../hooks/useTvFullscreen';
 
@@ -28,6 +24,8 @@ interface LiveTvViewProps {
   recentChannelIds: string[];
   onToggleFavorite: (channelId: string) => void;
   epgVersion: number;
+  searchTriggerTick?: number;
+  listTitle?: string;
 }
 
 function normalizeText(text: string): string {
@@ -45,8 +43,7 @@ function formatEpoch(sec: number): string {
   });
 }
 
-const FEATURED_CARDS_LIMIT = 12;
-const INITIAL_RENDER_LIMIT = 500;
+const INITIAL_RENDER_LIMIT = 300;
 
 const CATEGORY_ORDER = [
   'TV Aberta',
@@ -69,18 +66,31 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
   recentChannelIds,
   onToggleFavorite,
   epgVersion,
+  searchTriggerTick = 0,
+  listTitle = 'Lista de Canais',
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [showSearch, setShowSearch] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
-  const [showAllList, setShowAllList] = useState(false);
   const [showAllRows, setShowAllRows] = useState(false);
 
-  // OSD e zapping numérico para uso na TV
+  // OSD e zapping numérico para TV
   const [showOSD, setShowOSD] = useState(false);
   const [inputNumber, setInputNumber] = useState<string | null>(null);
   const osdTimerRef = useRef<number | null>(null);
   const numberTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Ativa busca quando o usuário clica na lupa do header UniTV
+  useEffect(() => {
+    if (searchTriggerTick > 0) {
+      const id = window.setTimeout(() => {
+        setShowSearch(true);
+        searchInputRef.current?.focus();
+      }, 0);
+      return () => window.clearTimeout(id);
+    }
+  }, [searchTriggerTick]);
 
   const currentIndex = useMemo(() => {
     if (!selectedChannel || channels.length === 0) return 0;
@@ -115,21 +125,18 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
     tuneByIndex(currentIndex + 1);
   }, [currentIndex, tuneByIndex]);
 
-  const handleChannelSelect = useCallback(
-    (ch: Channel) => {
-      onSelectChannel(ch);
-      triggerOSD();
-    },
-    [onSelectChannel, triggerOSD]
-  );
-
   const handleBackFallback = useCallback(() => {
-    if (showAllList) {
-      setShowAllList(false);
+    if (showSearch) {
+      setShowSearch(false);
+      setSearchQuery('');
+      return true;
+    }
+    if (selectedCategory !== 'Todos') {
+      setSelectedCategory('Todos');
       return true;
     }
     return false;
-  }, [showAllList]);
+  }, [showSearch, selectedCategory]);
 
   const {
     stageRef,
@@ -139,27 +146,49 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
     toggleFullscreen: handleToggleFullscreen,
   } = useTvFullscreen(handleBackFallback);
 
-  const handleCardGridKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
-    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-tv-card]');
-    if (!target) return;
-    const idx = Number(target.dataset.tvCard);
-    if (Number.isNaN(idx)) return;
-
-    const cols = 3;
-    let nextIdx = -1;
-    if (e.key === 'ArrowRight') nextIdx = idx + 1;
-    else if (e.key === 'ArrowLeft') nextIdx = idx - 1;
-    else if (e.key === 'ArrowDown') nextIdx = idx + cols;
-    else if (e.key === 'ArrowUp') nextIdx = idx - cols;
-
-    if (nextIdx >= 0) {
-      const nextEl = e.currentTarget.querySelector<HTMLElement>(`[data-tv-card="${nextIdx}"]`);
-      if (nextEl) {
-        e.preventDefault();
-        nextEl.focus();
+  const handleChannelSelect = useCallback(
+    (ch: Channel) => {
+      if (activeChannel?.id === ch.id && !isFullscreen) {
+        // Clicar novamente no canal já selecionado abre em Tela Cheia igual ao UniTV
+        handleToggleFullscreen();
+        return;
       }
+      onSelectChannel(ch);
+      triggerOSD();
+    },
+    [activeChannel?.id, isFullscreen, handleToggleFullscreen, onSelectChannel, triggerOSD]
+  );
+
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const ch of channels) {
+      counts.set(ch.category, (counts.get(ch.category) || 0) + 1);
     }
-  }, []);
+    const sorted = Array.from(counts.keys()).sort((a, b) => {
+      const ia = CATEGORY_ORDER.indexOf(a);
+      const ib = CATEGORY_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return (counts.get(b) || 0) - (counts.get(a) || 0);
+    });
+    return ['Todos', 'Favoritos', ...sorted];
+  }, [channels]);
+
+  const currentCatIndex = categories.indexOf(selectedCategory);
+  const handlePrevCategory = useCallback(() => {
+    if (categories.length <= 1) return;
+    const prev = categories[(currentCatIndex - 1 + categories.length) % categories.length];
+    setSelectedCategory(prev);
+    setShowAllRows(false);
+  }, [categories, currentCatIndex]);
+
+  const handleNextCategory = useCallback(() => {
+    if (categories.length <= 1) return;
+    const next = categories[(currentCatIndex + 1) % categories.length];
+    setSelectedCategory(next);
+    setShowAllRows(false);
+  }, [categories, currentCatIndex]);
 
   // Atalhos de TV (controle remoto / teclado)
   useEffect(() => {
@@ -167,7 +196,10 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') {
-        if (e.key === 'Escape') target?.blur();
+        if (e.key === 'Escape') {
+          target?.blur();
+          setShowSearch(false);
+        }
         return;
       }
 
@@ -194,24 +226,19 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
         return;
       }
 
-      if (e.key.toLowerCase() === 'g') {
+      if (e.key.toLowerCase() === 'g' || e.key === '/') {
         e.preventDefault();
         if (isFullscreen) {
           setDrawerOpen(!drawerOpen);
         } else {
-          setShowAllList((v) => !v);
+          setShowSearch((v) => !v);
+          setTimeout(() => searchInputRef.current?.focus(), 50);
         }
         return;
       }
       if (e.key.toLowerCase() === 'i') {
         e.preventDefault();
         triggerOSD();
-        return;
-      }
-      if (e.key === '/') {
-        e.preventDefault();
-        setShowAllList(true);
-        setTimeout(() => searchInputRef.current?.focus(), 50);
         return;
       }
 
@@ -251,23 +278,6 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
       if (numberTimerRef.current) window.clearTimeout(numberTimerRef.current);
     };
   }, []);
-
-  const categories = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const ch of channels) {
-      counts.set(ch.category, (counts.get(ch.category) || 0) + 1);
-    }
-    return Array.from(counts.entries()).sort((a, b) => {
-      const ia = CATEGORY_ORDER.indexOf(a[0]);
-      const ib = CATEGORY_ORDER.indexOf(b[0]);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return b[1] - a[1];
-    });
-  }, [channels]);
-
-  const featuredChannels = useMemo(() => channels.slice(0, FEATURED_CARDS_LIMIT), [channels]);
 
   const filteredChannels = useMemo(() => {
     let list = channels;
@@ -309,24 +319,198 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
   const isCurrentFav = activeChannel ? favorites.includes(activeChannel.id) : false;
 
   return (
-    <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto md:px-4 xl:px-6 md:py-2.5 xl:py-4 flex flex-col md:flex-row md:items-stretch md:gap-4 xl:gap-6 overflow-hidden">
-      {/* Palco Principal do Player TV (SEMPRE fixo: topo no mobile, esquerda ~56% na TV 960x540 e ~60% em 1440+) */}
-      <div className="shrink-0 md:w-[56%] xl:w-[60%] min-w-0 flex flex-col md:justify-center bg-[#09090b] md:bg-transparent">
+    <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto md:px-4 xl:px-7 md:pb-3 xl:pb-5 md:pt-1 flex flex-col md:flex-row md:items-stretch md:gap-4 xl:gap-6 overflow-hidden">
+      {/* COLUNA ESQUERDA (~31% na TV): LISTA DE CANAIS ESTILO UNITV (no mobile aparece abaixo do player via order-2 md:order-1) */}
+      <aside className="order-2 md:order-1 flex-1 md:flex-none md:w-[32%] xl:w-[29%] min-h-0 min-w-0 flex flex-col overflow-hidden md:rounded-xl bg-[#0b1322]/85 backdrop-blur-md border-t md:border border-white/[0.1] shadow-2xl shadow-black/60">
+        {/* Cabeçalho vinho/vermelho-escuro sólido idêntico ao UniTV */}
+        <div className="shrink-0 bg-gradient-to-r from-[#5d151b] via-[#4f1318] to-[#3f0f15] border-b border-white/[0.1] px-2.5 py-2 xl:py-2.5 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={handlePrevCategory}
+            aria-label="Categoria anterior"
+            className="w-6 h-6 xl:w-7 xl:h-7 rounded-lg hover:bg-black/25 text-white/80 hover:text-white flex items-center justify-center shrink-0 transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div className="min-w-0 text-center flex-1">
+            <h2 className="text-xs xl:text-base font-bold text-white tracking-tight truncate">
+              {selectedCategory === 'Todos' ? listTitle : selectedCategory}
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleNextCategory}
+            aria-label="Próxima categoria"
+            className="w-6 h-6 xl:w-7 xl:h-7 rounded-lg hover:bg-black/25 text-white/80 hover:text-white flex items-center justify-center shrink-0 transition-colors"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Barra de pesquisa rápida (expansível) */}
+        {showSearch && (
+          <div className="shrink-0 p-2 bg-black/35 border-b border-white/[0.08]">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setShowAllRows(false);
+                }}
+                placeholder="Pesquisar canal ou número..."
+                className="w-full h-8 pl-8 pr-7 rounded-lg bg-zinc-950/90 border border-white/15 text-xs text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setShowSearch(false);
+                }}
+                aria-label="Fechar busca"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Lista de canais limpa em linhas grandes com logos nítidos (igual UniTV) */}
+        <div
+          data-channel-list="true"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-white/[0.07]"
+        >
+          {visibleRows.length === 0 ? (
+            <div className="py-12 px-4 text-center text-xs text-zinc-400">
+              Nenhum canal encontrado.
+            </div>
+          ) : (
+            <>
+              {visibleRows.map((ch, idx) => {
+                const isSelected = activeChannel?.id === ch.id;
+                const isFav = favorites.includes(ch.id);
+                const chNum = ch.number || idx + 1;
+
+                return (
+                  <div
+                    key={ch.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleChannelSelect(ch)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleChannelSelect(ch);
+                      }
+                    }}
+                    className={`group px-3 xl:px-4 py-2 xl:py-2.5 flex items-center gap-2.5 xl:gap-3 cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'bg-gradient-to-r from-red-600/85 via-red-600/65 to-red-900/40 text-white'
+                        : 'text-zinc-100 hover:bg-white/[0.07]'
+                    }`}
+                  >
+                    {/* Logo grande e nítido do canal */}
+                    <div
+                      className={`w-10 h-7 xl:w-12 xl:h-8 rounded-md flex items-center justify-center shrink-0 overflow-hidden p-0.5 ${
+                        isSelected ? 'bg-black/25' : 'bg-white/[0.06]'
+                      }`}
+                    >
+                      {ch.logo ? (
+                        <img
+                          src={ch.logo}
+                          alt=""
+                          loading="lazy"
+                          className="max-w-full max-h-full object-contain"
+                        />
+                      ) : (
+                        <Tv className="w-4 h-4 text-zinc-400" />
+                      )}
+                    </div>
+
+                    {/* Número + Nome em fonte grande legível na TV */}
+                    <div className="min-w-0 flex-1 flex items-center gap-2">
+                      {isSelected ? (
+                        <Play className="w-3 h-3 fill-white text-white shrink-0" />
+                      ) : (
+                        <span className="text-xs xl:text-sm font-mono font-semibold text-zinc-400 tabular-nums shrink-0 min-w-[20px]">
+                          {chNum}
+                        </span>
+                      )}
+                      <span
+                        className={`text-xs xl:text-base truncate ${
+                          isSelected ? 'font-bold text-white' : 'font-medium text-zinc-100'
+                        }`}
+                      >
+                        {ch.name}
+                      </span>
+                    </div>
+
+                    {/* Favorito discreto */}
+                    <button
+                      type="button"
+                      aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar canal'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(ch.id);
+                      }}
+                      className={`p-1 rounded-md shrink-0 transition-opacity ${
+                        isFav
+                          ? 'text-amber-300 opacity-100'
+                          : 'text-zinc-500 opacity-0 group-hover:opacity-100 hover:text-amber-300'
+                      }`}
+                    >
+                      <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-300' : ''}`} />
+                    </button>
+                  </div>
+                );
+              })}
+
+              {!showAllRows && !searchQuery.trim() && filteredChannels.length > INITIAL_RENDER_LIMIT && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllRows(true)}
+                  className="w-full py-2.5 text-xs font-semibold text-amber-300 hover:bg-white/[0.05] transition-colors"
+                >
+                  Carregar todos os {filteredChannels.length} canais
+                </button>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Rodapé da lista estilo UniTV: "Pressione [BUSCA] para pesquisar canais" */}
+        <button
+          type="button"
+          onClick={() => {
+            setShowSearch((v) => !v);
+            setTimeout(() => searchInputRef.current?.focus(), 50);
+          }}
+          className="shrink-0 px-3 py-2 xl:py-2.5 bg-black/50 hover:bg-black/65 border-t border-white/[0.08] text-[10px] xl:text-xs text-zinc-300 flex items-center justify-center gap-1.5 transition-colors"
+        >
+          <span>Clique</span>
+          <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/60 text-amber-300 font-bold text-[9px] xl:text-[10px] uppercase tracking-wider">
+            BUSCA
+          </span>
+          <span className="truncate">para pesquisar ({channels.length})</span>
+        </button>
+      </aside>
+
+      {/* COLUNA DIREITA (~68% na TV): PLAYER GRANDE AO VIVO ESTILO UNITV (no mobile fica fixo no topo via order-1 md:order-2) */}
+      <div className="order-1 md:order-2 shrink-0 md:flex-1 min-w-0 flex flex-col justify-center">
         <div
           ref={stageRef}
           className={
             isFullscreen
               ? 'fixed inset-0 z-50 bg-black w-screen h-screen'
-              : 'shrink-0 w-full bg-black md:bg-transparent'
+              : 'w-full bg-black md:rounded-t-xl overflow-hidden md:border-x md:border-t border-white/[0.1] shadow-2xl shadow-black/75'
           }
         >
-          <div
-            className={
-              isFullscreen
-                ? 'w-full h-full'
-                : 'w-full max-w-[320px] sm:max-w-[420px] md:max-w-full mx-auto'
-            }
-          >
+          <div className={isFullscreen ? 'w-full h-full' : 'w-full'}>
             {activeChannel ? (
               <VideoPlayer
                 key={activeChannel.id}
@@ -344,11 +528,11 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
                 favorites={favorites}
                 recentChannelIds={recentChannelIds}
                 epgVersion={epgVersion}
-                onSelectChannel={handleChannelSelect}
+                onSelectChannel={onSelectChannel}
                 onToggleFavorite={onToggleFavorite}
               />
             ) : (
-              <div className="w-full aspect-video bg-zinc-950 border-b md:border border-white/[0.1] md:rounded-2xl flex flex-col items-center justify-center gap-2 text-zinc-500">
+              <div className="w-full aspect-video bg-zinc-950 flex flex-col items-center justify-center gap-2 text-zinc-500">
                 <Tv className="w-8 h-8" strokeWidth={1.5} />
                 <p className="text-xs font-medium">Nenhum canal carregado</p>
               </div>
@@ -356,271 +540,82 @@ export const LiveTvView: React.FC<LiveTvViewProps> = ({
           </div>
         </div>
 
-        {/* Faixa Agora no Ar + Controles de TV */}
+        {/* Faixa translúcida logo abaixo do vídeo estilo UniTV ("Globo SP" grande + EPG + Tela cheia) */}
         {activeChannel && (
-          <div className="shrink-0 px-3 sm:px-4 md:px-0 py-2 md:pt-2.5 xl:pt-3.5 border-b md:border-b-0 border-white/[0.08] bg-[#09090b] md:bg-transparent">
-            <div className="md:bg-zinc-900/75 md:border md:border-white/[0.09] md:rounded-2xl md:p-2.5 xl:p-4 space-y-1.5 xl:space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center md:items-start gap-2 xl:gap-3 min-w-0 flex-1">
-                  <div className="px-2 py-0.5 xl:px-2.5 xl:py-1 rounded-lg bg-red-600/20 border border-red-500/40 text-red-400 font-mono font-bold text-[10px] xl:text-xs tabular-nums shrink-0">
-                    CH {String(activeChannelNumber).padStart(3, '0')}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 xl:gap-2 flex-wrap">
-                      <h1 className="text-xs sm:text-sm xl:text-lg font-bold tracking-tight text-white truncate">
-                        {activeChannel.name}
-                      </h1>
-                      <span className="hidden sm:inline-flex items-center gap-1 px-1.5 xl:px-2 py-0.5 rounded-md bg-red-600/15 border border-red-500/30 text-[9px] xl:text-[10px] font-bold uppercase tracking-wider text-red-300 shrink-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                        Ao vivo
-                      </span>
-                      <span className="hidden xl:inline-flex px-2 py-0.5 rounded-md bg-zinc-800/80 text-[11px] font-medium text-zinc-300 shrink-0">
-                        {activeChannel.category}
-                      </span>
-                    </div>
-
-                    {activeEpg?.current && (
-                      <div className="hidden md:block mt-1 xl:mt-1.5 space-y-1">
-                        <div className="flex items-center gap-1.5 text-[11px] xl:text-sm text-zinc-200">
-                          <Clock className="w-3 h-3 xl:w-3.5 xl:h-3.5 text-zinc-400 shrink-0" />
-                          <span className="font-mono text-[10px] xl:text-xs text-zinc-400 tabular-nums shrink-0">
-                            {formatEpoch(activeEpg.current.start)}–{formatEpoch(activeEpg.current.end)}
-                          </span>
-                          <span className="font-semibold truncate">{activeEpg.current.title}</span>
-                        </div>
-                        <div className="h-1 xl:h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-red-600 transition-all"
-                            style={{ width: `${activeEpg.progressPercent}%` }}
-                          />
-                        </div>
-                        {activeEpg.next && (
-                          <p className="hidden xl:block text-xs text-zinc-400 truncate">
-                            A seguir ({formatEpoch(activeEpg.next.start)}): {activeEpg.next.title}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handlePrevChannel}
-                    className="h-8 xl:h-9 px-2 xl:px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.09] text-xs font-semibold text-zinc-200 flex items-center gap-0.5 transition-all active:scale-95"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    <span className="hidden xl:inline">CH-</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleNextChannel}
-                    className="h-8 xl:h-9 px-2 xl:px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.09] text-xs font-semibold text-zinc-200 flex items-center gap-0.5 transition-all active:scale-95"
-                  >
-                    <span className="hidden xl:inline">CH+</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onToggleFavorite(activeChannel.id)}
-                    aria-label={isCurrentFav ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
-                    className={`h-8 xl:h-9 px-2 xl:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1 transition-all active:scale-95 ${
-                      isCurrentFav
-                        ? 'bg-red-600/15 border-red-500/60 text-red-400'
-                        : 'bg-zinc-900 hover:bg-zinc-800 border-white/[0.09] text-zinc-300'
-                    }`}
-                  >
-                    <Heart className={`w-3.5 h-3.5 ${isCurrentFav ? 'fill-red-500 text-red-500' : ''}`} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleToggleFullscreen}
-                    title="Tela cheia (F)"
-                    className="hidden md:inline-flex h-8 xl:h-9 px-2.5 xl:px-3.5 rounded-xl bg-red-600 hover:bg-red-500 text-[11px] xl:text-xs font-semibold text-white items-center gap-1.5 shadow-sm shadow-red-600/25 transition-all active:scale-95"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5" />
-                    <span>Tela cheia</span>
-                  </button>
-                </div>
+          <div className="shrink-0 bg-black/50 backdrop-blur-md border-b md:border-x md:border-b border-white/[0.1] md:rounded-b-xl px-3.5 xl:px-5 py-2 xl:py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <h1 className="text-sm sm:text-base xl:text-2xl font-bold tracking-tight text-white truncate">
+                  {activeChannel.name}
+                </h1>
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-600/20 border border-red-500/40 text-[9px] xl:text-[10px] font-bold uppercase tracking-wider text-red-300 shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                  Ao vivo
+                </span>
               </div>
 
-              {/* Dica discreta de atalhos do controle remoto na TV */}
-              <div className="hidden xl:flex items-center justify-between pt-2 border-t border-white/[0.06] text-[11px] text-zinc-500">
-                <span>Controle remoto / teclado: ▲▼ trocar canal · 0–9 número · F tela cheia · M mudo · G lista</span>
-              </div>
+              {activeEpg?.current && (
+                <div className="hidden sm:flex items-center gap-2 mt-1 text-[11px] xl:text-xs text-zinc-300">
+                  <Clock className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span className="font-mono text-zinc-400 tabular-nums shrink-0">
+                    {formatEpoch(activeEpg.current.start)}–{formatEpoch(activeEpg.current.end)}
+                  </span>
+                  <span className="font-medium truncate">{activeEpg.current.title}</span>
+                  <div className="hidden lg:block w-24 h-1 bg-white/10 rounded-full overflow-hidden shrink-0 ml-1">
+                    <div
+                      className="h-full bg-amber-400"
+                      style={{ width: `${activeEpg.progressPercent}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handlePrevChannel}
+                aria-label="Canal anterior"
+                className="h-8 xl:h-9 px-2 xl:px-2.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 text-zinc-200 flex items-center justify-center transition-all"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleNextChannel}
+                aria-label="Próximo canal"
+                className="h-8 xl:h-9 px-2 xl:px-2.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/10 text-zinc-200 flex items-center justify-center transition-all"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onToggleFavorite(activeChannel.id)}
+                aria-label={isCurrentFav ? 'Remover dos favoritos' : 'Favoritar canal'}
+                className={`h-8 xl:h-9 px-2 xl:px-2.5 rounded-lg border flex items-center justify-center transition-all ${
+                  isCurrentFav
+                    ? 'bg-amber-400/20 border-amber-400/70 text-amber-300'
+                    : 'bg-white/[0.08] hover:bg-white/[0.15] border-white/10 text-zinc-200'
+                }`}
+              >
+                <Star className={`w-4 h-4 ${isCurrentFav ? 'fill-amber-300' : ''}`} />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleFullscreen}
+                title="Tela cheia (F)"
+                className="h-8 xl:h-9 px-3 xl:px-4 rounded-lg bg-red-600 hover:bg-red-500 text-xs xl:text-sm font-bold text-white flex items-center gap-1.5 shadow-md shadow-red-600/30 transition-all active:scale-95"
+              >
+                <Maximize2 className="w-3.5 h-3.5 xl:w-4 xl:h-4" />
+                <span className="hidden sm:inline">Tela cheia</span>
+              </button>
             </div>
           </div>
         )}
       </div>
-
-      {/* Painel Lateral TV: Grade 3×4 (12 cards principais) + Botão "Ver todos" */}
-      <aside className="flex-1 min-h-0 min-w-0 flex flex-col md:justify-center overflow-hidden bg-zinc-950 md:bg-transparent px-3 sm:px-4 md:p-0 pt-2">
-        <div className="flex-1 min-h-0 md:flex-none md:max-h-full flex flex-col overflow-hidden md:bg-zinc-900/55 md:border md:border-white/[0.09] md:rounded-2xl md:p-2.5 xl:p-4">
-          {/* Cabeçalho com alternância Cards / Ver todos */}
-          <div className="flex items-center justify-between gap-2 mb-2 xl:mb-3 shrink-0">
-            <div className="flex items-center gap-1.5 xl:gap-2 min-w-0">
-              <h2 className="text-[11px] xl:text-sm font-bold uppercase tracking-wider text-zinc-200 truncate">
-                {showAllList ? 'Todos os Canais' : 'Principais Canais'}
-              </h2>
-              <span className="text-[11px] xl:text-xs font-mono text-zinc-500 tabular-nums shrink-0">
-                ({showAllList ? filteredChannels.length : featuredChannels.length})
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowAllList((v) => !v)}
-              className={`h-7 xl:h-9 px-2.5 xl:px-3.5 rounded-xl text-[11px] xl:text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 shrink-0 ${
-                showAllList
-                  ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-white/[0.09]'
-                  : 'bg-red-600 hover:bg-red-500 text-white shadow-sm shadow-red-600/25'
-              }`}
-            >
-              {showAllList ? (
-                <>
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>Principais</span>
-                </>
-              ) : (
-                <>
-                  <List className="w-3.5 h-3.5" />
-                  <span>Ver todos ({channels.length})</span>
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* MODO 1: GRADE 3×4 DOS 12 PRINCIPAIS CANAIS */}
-          {!showAllList ? (
-            <div
-              data-channel-list="true"
-              onKeyDown={handleCardGridKeyDown}
-              className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 pb-3 md:pb-0 space-y-2 xl:space-y-3"
-            >
-              <div className="grid grid-cols-3 gap-1.5 xl:gap-2.5">
-                {featuredChannels.map((ch, idx) => (
-                  <ChannelCard
-                    key={ch.id}
-                    channel={ch}
-                    channelNumber={ch.number || idx + 1}
-                    cardIndex={idx}
-                    isSelected={activeChannel?.id === ch.id}
-                    isFavorite={favorites.includes(ch.id)}
-                    onSelect={handleChannelSelect}
-                    onToggleFavorite={onToggleFavorite}
-                  />
-                ))}
-              </div>
-
-              {channels.length > featuredChannels.length && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllList(true)}
-                  className="w-full h-8 xl:h-10 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.09] text-[11px] xl:text-xs font-semibold text-zinc-200 inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  <List className="w-3.5 h-3.5 xl:w-4 xl:h-4 text-red-500" />
-                  <span>Ver todos os {channels.length} canais na lista</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            /* MODO 2: LISTA COMPLETA COM BUSCA E CATEGORIAS */
-            <>
-              <div className="relative mb-2 shrink-0">
-                <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setShowAllRows(false);
-                  }}
-                  placeholder="Buscar canal ou número..."
-                  className="w-full h-9 pl-9 pr-8 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-transparent"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Limpar busca"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <HorizontalScrollStrip className="pb-2.5">
-                {['Todos', 'Favoritos', ...categories.map(([cat]) => cat)].map((cat) => {
-                  const active = selectedCategory === cat;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => {
-                        setSelectedCategory(cat);
-                        setShowAllRows(false);
-                      }}
-                      className={`h-8 px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-95 ${
-                        active
-                          ? 'bg-red-600 text-white'
-                          : 'bg-zinc-900 text-zinc-400 hover:text-zinc-100 border border-white/[0.08]'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  );
-                })}
-              </HorizontalScrollStrip>
-
-              <div
-                data-channel-list="true"
-                className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1.5 pr-0.5 pb-4"
-              >
-                {visibleRows.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-zinc-500 border border-dashed border-white/[0.08] rounded-xl">
-                    Nenhum canal encontrado para este filtro.
-                  </div>
-                ) : (
-                  <>
-                    {visibleRows.map((ch, idx) => {
-                      const epg = epgService.getChannelProgram(ch.name);
-                      return (
-                        <ChannelRow
-                          key={ch.id}
-                          channel={ch}
-                          channelNumber={ch.number || idx + 1}
-                          isSelected={activeChannel?.id === ch.id}
-                          isFavorite={favorites.includes(ch.id)}
-                          epg={epg}
-                          onSelect={handleChannelSelect}
-                          onToggleFavorite={onToggleFavorite}
-                        />
-                      );
-                    })}
-
-                    {!showAllRows && !searchQuery.trim() && filteredChannels.length > INITIAL_RENDER_LIMIT && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAllRows(true)}
-                        className="w-full h-10 mt-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-xs font-semibold text-zinc-300 transition-colors"
-                      >
-                        Carregar todos os {filteredChannels.length} canais
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </aside>
 
       {/* Banner OSD discreto para TV */}
       <TvOSDBanner
