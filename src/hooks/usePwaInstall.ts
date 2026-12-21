@@ -11,7 +11,8 @@ export function usePwaInstall() {
     if (typeof window === 'undefined') return false;
     return (
       (window.navigator as { standalone?: boolean }).standalone === true ||
-      window.matchMedia('(display-mode: standalone)').matches
+      window.matchMedia('(display-mode: standalone)').matches ||
+      /KestrelTVApp/i.test(window.navigator.userAgent || '')
     );
   });
 
