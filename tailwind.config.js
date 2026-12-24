@@ -1,27 +1,33 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
+    screens: {
+      sm: '640px',
+      // TV, computador e celular deitado: abas em cima, lista à esquerda e vídeo à direita.
+      tv: { raw: '(min-width: 900px), (min-width: 640px) and (orientation: landscape)' },
+      xl: '1280px',
+      // Celular deitado: pouca altura.
+      low: { raw: '(orientation: landscape) and (max-height: 480px)' },
+    },
     extend: {
       colors: {
-        bg: '#000000',
-        surface: '#1c1c1e',
-        'surface-raised': '#2c2c2e',
-        'surface-pressed': '#3a3a3c',
-        'segment-thumb': '#5b5b60',
-        sep: '#38383a',
-        label: '#ffffff',
-        'label-2': '#a1a1a8',
-        'label-3': '#6e6e74',
-        live: '#30d158',
-        alert: '#e60128',
-        'alert-text': '#ff4d63',
+        bg: 'var(--bg)',
+        surface: 'var(--surface)',
+        subtle: 'var(--subtle)',
+        pill: 'var(--pill)',
+        hair: 'var(--hair)',
+        label: 'var(--label)',
+        'label-2': 'var(--label-2)',
+        accent: 'var(--accent)',
+        soft: 'var(--soft)',
+        live: 'var(--live)',
+        alert: 'var(--alert)',
+        primary: '#7c3aed',
+        'primary-press': '#6d28d9',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'Roboto', 'sans-serif'],
+        sans: ['"DM Sans"', 'system-ui', 'Roboto', 'sans-serif'],
       },
     },
   },

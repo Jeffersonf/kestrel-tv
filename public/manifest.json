@@ -1,12 +1,12 @@
 {
   "name": "kestrelTV — TV ao Vivo",
   "short_name": "kestrelTV",
-  "description": "Player web e PWA limpo de TV ao vivo pensado para TV e celular.",
+  "description": "TV ao vivo e futebol na TV e no celular.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#09090b",
-  "theme_color": "#09090b",
+  "background_color": "#0b0d0a",
+  "theme_color": "#0b0d0a",
   "orientation": "any",
   "icons": [
     {
@@ -25,8 +25,18 @@
       "src": "./icons/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
-  "categories": ["entertainment", "video", "tv"]
+  "categories": [
+    "entertainment",
+    "video",
+    "tv"
+  ]
 }
