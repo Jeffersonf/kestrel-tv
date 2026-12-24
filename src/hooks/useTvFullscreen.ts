@@ -3,6 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 declare global {
   interface Window {
     __kestrelHandleBack?: () => 'handled' | 'exit';
+    __kestrelSetFullscreen?: (active: boolean) => void;
+    KestrelNative?: {
+      setFullscreen?: (active: boolean) => void;
+    };
   }
 }
 
@@ -21,6 +25,9 @@ export function useTvFullscreen(onBackFallback?: () => boolean) {
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     }
+    try {
+      window.KestrelNative?.setFullscreen?.(false);
+    } catch {}
   }, []);
 
   const toggleFullscreen = useCallback(() => {
@@ -32,11 +39,26 @@ export function useTvFullscreen(onBackFallback?: () => boolean) {
     setIsFullscreen(true);
     setDrawerOpen(false);
 
-    // No APK Android TV o app já roda em IMMERSIVE_STICKY 1080p nativo — usa fixed inset-0 sem piscar SurfaceView
-    if (!isAndroidTvApp() && stageRef.current && !document.fullscreenElement) {
+    // No APK Android (TV e Mobile) evita piscar o SurfaceView e aciona modo imersivo nativo
+    if (isAndroidTvApp()) {
+      try {
+        window.KestrelNative?.setFullscreen?.(true);
+      } catch {}
+    } else if (stageRef.current && !document.fullscreenElement) {
       stageRef.current.requestFullscreen().catch(() => {});
     }
   }, [exitFullscreen, isFullscreen]);
+
+  // Permite ao app Android de celular alternar tela cheia automaticamente ao girar para paisagem/retrato
+  useEffect(() => {
+    window.__kestrelSetFullscreen = (active: boolean) => {
+      setIsFullscreen(active);
+      if (!active) setDrawerOpen(false);
+    };
+    return () => {
+      delete window.__kestrelSetFullscreen;
+    };
+  }, []);
 
   // Sincroniza saída via ESC no navegador desktop
   useEffect(() => {
