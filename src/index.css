@@ -4,35 +4,49 @@
 
 :root {
   color-scheme: dark;
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --surface-raised: #2c2c2e;
+  --surface-pressed: #3a3a3c;
+  --sep: #38383a;
+  --label: #ffffff;
+  --label-2: #a1a1a8;
+  --label-3: #6e6e74;
+  --live: #30d158;
+  --alert: #e60128;
+  --alert-text: #ff4d63;
 }
 
 @layer base {
+  html,
   body {
-    background-color: #0a0b0f;
-    color: #f4f4f5;
+    background-color: var(--bg);
+    color: var(--label);
     -webkit-tap-highlight-color: transparent;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
-  /* Foco nítido branco para controle remoto (custo zero de GPU) */
-  button:focus-visible,
-  a:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  [tabindex]:focus-visible {
+  /* Foco nítido branco para controle remoto e teclado (zero custo de GPU) */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 2px solid #ffffff;
     outline-offset: 2px;
   }
 }
 
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbar discreta no tema grafite */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: #0a0b0f;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #272a36;
+  background: #38383a;
   border-radius: 9999px;
 }
 
@@ -46,4 +60,13 @@
 
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
 }

@@ -7,20 +7,23 @@ export default {
   theme: {
     extend: {
       colors: {
-        background: '#09090b',
-        surface: '#18181b',
-        'surface-hover': '#27272a',
-        border: 'rgba(255, 255, 255, 0.08)',
-        accent: {
-          DEFAULT: '#dc2626',
-          hover: '#ef4444',
-          subtle: 'rgba(220, 38, 38, 0.14)',
-        }
+        bg: '#000000',
+        surface: '#1c1c1e',
+        'surface-raised': '#2c2c2e',
+        'surface-pressed': '#3a3a3c',
+        'segment-thumb': '#5b5b60',
+        sep: '#38383a',
+        label: '#ffffff',
+        'label-2': '#a1a1a8',
+        'label-3': '#6e6e74',
+        live: '#30d158',
+        alert: '#e60128',
+        'alert-text': '#ff4d63',
       },
       fontFamily: {
-        sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
-      }
+        sans: ['Inter', 'system-ui', '-apple-system', 'Roboto', 'sans-serif'],
+      },
     },
   },
   plugins: [],
-}
+};

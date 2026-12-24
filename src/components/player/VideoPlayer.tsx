@@ -46,7 +46,6 @@ interface VideoPlayerProps {
   epgVersion?: number;
   onSelectChannel?: (channel: Channel) => void;
   onToggleFavorite?: (channelId: string) => void;
-  /** Permite o pai renderizar o seletor de fonte na barra limpa abaixo do vídeo */
   onSourceStateChange?: (info: {
     currentIndex: number;
     total: number;
@@ -84,7 +83,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const controlsTimeoutRef = useRef<number | null>(null);
   const retryTimerRef = useRef<number | null>(null);
 
-  // Refs para evitar re-renders desnecessários durante reprodução normal
   const lastTimeRef = useRef<number>(0);
   const lastProgressAtRef = useRef<number>(0);
   const playingStableSinceRef = useRef<number | null>(null);
@@ -193,7 +191,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     [clearRetryTimer, playableSources.length, setLoadingSafe, setStatusSafe]
   );
 
-  // Expõe estado de fontes para o pai (evita barra duplicada no modo janela)
   useEffect(() => {
     if (!onSourceStateChange) return;
     onSourceStateChange({
@@ -259,7 +256,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     [clearRetryTimer, currentSourceIndex, playableSources.length, setLoadingSafe, setStatusSafe]
   );
 
-  // Reconexão automática em contagem regressiva
   useEffect(() => {
     if (reconnectCountdown === null) return;
     if (reconnectCountdown <= 0) {
@@ -286,7 +282,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return () => window.clearTimeout(timer);
   }, [reconnectCountdown, playableSources.length, setLoadingSafe, setStatusSafe]);
 
-  // Reconexão ao voltar internet
   useEffect(() => {
     const onOnline = () => {
       if (errorMsg || isLoadingRef.current) {
@@ -309,7 +304,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return () => window.removeEventListener('online', onOnline);
   }, [clearRetryTimer, errorMsg, playableSources.length, setLoadingSafe, setStatusSafe]);
 
-  // Desmuta automaticamente na primeira tecla caso navegador bloqueie áudio
   useEffect(() => {
     if (!showUnmuteNotice) return;
     const unmuteOnInteraction = () => {
@@ -325,7 +319,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return () => window.removeEventListener('keydown', unmuteOnInteraction);
   }, [showUnmuteNotice]);
 
-  // Inicialização leve do stream (HLS calibrado para TV Box 2GB RAM)
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !activeSource?.url) return;
@@ -485,7 +478,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       tryAutoPlay(0);
     }
 
-    // Watchdog leve sem causar re-render em reprodução normal
     const watchdogId = window.setInterval(() => {
       const v = videoRef.current;
       if (!v || userPausedRef.current || isWaitingRetryRef.current) return;
@@ -586,7 +578,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   const handleVideoClick = () => {
     if (!isFullscreen) {
-      // No modo janela, clicar no vídeo abre Tela Cheia direto (limpo e intuitivo na TV!)
       void toggleFullscreen();
       return;
     }
@@ -622,7 +613,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     revealControls();
   };
 
-  // Atalhos: F (Tela cheia), M (Mudo), OK/Enter ou ← em Tela Cheia abre Drawer
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -741,7 +731,6 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         className="w-full h-full object-contain bg-black cursor-pointer"
       />
 
-      {/* Drawer lateral sólido em Tela Cheia (zero blur = 60fps na TV) */}
       {canOpenDrawer && onSelectChannel && (
         <FullscreenChannelDrawer
           open={drawerOpen}
@@ -756,65 +745,61 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         />
       )}
 
-      {/* Aviso tátil apenas se o navegador web bloquear áudio automático */}
       {showUnmuteNotice && !displayError && (
         <button
           type="button"
           onClick={toggleMute}
-          className="absolute top-3 right-3 z-30 h-9 px-3.5 rounded-lg bg-[#141620] border border-white/15 text-xs font-semibold text-white flex items-center gap-2"
+          className="absolute top-3 right-3 z-30 h-9 px-3.5 rounded-full bg-white text-black text-xs font-bold flex items-center gap-2"
         >
-          <VolumeX className="w-4 h-4 text-[#e50914]" />
+          <VolumeX className="w-4 h-4 text-[#e60128]" aria-hidden="true" />
           <span>Ativar som</span>
         </button>
       )}
 
-      {/* Aviso discreto durante recuperação sem escurecer o vídeo */}
       {!isLoading && statusNotice && !displayError && !drawerOpen && (
-        <div className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-lg bg-black/80 border border-white/10 text-[11px] font-medium text-zinc-200 flex items-center gap-2 pointer-events-none">
-          <div className="w-3 h-3 rounded-full border-2 border-zinc-600 border-t-[#e50914] animate-spin" />
+        <div className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-full bg-[#1c1c1e] border border-[#38383a] text-[11px] font-medium text-white flex items-center gap-2 pointer-events-none">
+          <div className="w-3 h-3 rounded-full border-2 border-[#38383a] border-t-white animate-spin" />
           <span>{statusNotice}</span>
         </div>
       )}
 
-      {/* Carregamento inicial */}
       {isLoading && !displayError && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/70 pointer-events-none gap-2.5 px-4 text-center">
-          <div className="w-7 h-7 rounded-full border-2 border-zinc-700 border-t-[#e50914] animate-spin" />
-          <p className="text-xs font-medium text-zinc-300">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/75 pointer-events-none gap-2.5 px-4 text-center">
+          <div className="w-7 h-7 rounded-full border-2 border-[#38383a] border-t-white animate-spin" />
+          <p className="text-xs font-medium text-[#a1a1a8]">
             {statusNotice || `Carregando ${title}...`}
           </p>
         </div>
       )}
 
-      {/* Erro com reconexão automática */}
       {displayError && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#0a0b0f]/95 p-5 text-center gap-3">
-          <AlertCircle className="w-8 h-8 text-[#e50914]" strokeWidth={1.75} />
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/95 p-5 text-center gap-3">
+          <AlertCircle className="w-8 h-8 text-[#ff4d63]" strokeWidth={1.75} aria-hidden="true" />
           <div className="max-w-md space-y-1">
             <h4 className="text-sm font-semibold text-white">Sinal indisponível</h4>
-            <p className="text-xs text-zinc-400">{displayError}</p>
+            <p className="text-xs text-[#a1a1a8]">{displayError}</p>
             {reconnectCountdown !== null && reconnectCountdown > 0 && (
-              <p className="text-xs font-mono text-zinc-300 pt-0.5 tabular-nums">
-                Reconectando em {reconnectCountdown}s...
+              <p className="text-xs font-medium text-[#a1a1a8] pt-0.5 tnum">
+                Reconectando em {reconnectCountdown}s
               </p>
             )}
           </div>
           <button
             type="button"
             onClick={handleRetry}
-            className="h-9 px-4 rounded-lg bg-[#e50914] hover:bg-red-600 text-white text-xs font-semibold flex items-center gap-2"
+            className="h-10 px-5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold flex items-center gap-2 transition-transform duration-150 active:scale-95"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             Tentar agora
           </button>
         </div>
       )}
 
-      {/* Controles APENAS em Tela Cheia (no modo janela o vídeo fica 100% puro e limpo!) */}
+      {/* Controles em tela cheia: botões redondos #1C1C1E (40px), ativo branco/preto (estilo Coruja) */}
       {isFullscreen && (
         <div
           data-player-controls="true"
-          className={`absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-4 pt-10 pb-3 transition-opacity duration-150 ${
+          className={`absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-5 pt-10 pb-4 transition-opacity duration-150 ${
             (showControls || !isPlaying || showSourceMenu) && !drawerOpen
               ? 'opacity-100'
               : 'opacity-0 pointer-events-none'
@@ -826,9 +811,13 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 type="button"
                 onClick={togglePlayButton}
                 aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
-                className="h-9 w-9 shrink-0 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-white flex items-center justify-center"
+                className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-white flex items-center justify-center transition-colors duration-150"
               >
-                {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+                {isPlaying ? (
+                  <Pause className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
+                )}
               </button>
 
               {onPrevChannel && (
@@ -836,9 +825,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   type="button"
                   onClick={onPrevChannel}
                   aria-label="Canal anterior"
-                  className="h-9 w-9 shrink-0 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-zinc-200 flex items-center justify-center"
+                  className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-white flex items-center justify-center transition-colors duration-150"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </button>
               )}
 
@@ -847,9 +836,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   type="button"
                   onClick={onNextChannel}
                   aria-label="Próximo canal"
-                  className="h-9 w-9 shrink-0 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-zinc-200 flex items-center justify-center"
+                  className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-white flex items-center justify-center transition-colors duration-150"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               )}
 
@@ -857,12 +846,22 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 type="button"
                 onClick={toggleMute}
                 aria-label={isMuted ? 'Ativar som' : 'Silenciar'}
-                className="h-9 w-9 shrink-0 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-zinc-200 flex items-center justify-center"
+                className={`h-10 w-10 shrink-0 rounded-full border flex items-center justify-center transition-colors duration-150 ${
+                  isMuted
+                    ? 'bg-[#1c1c1e] border-[#38383a] text-[#ff4d63]'
+                    : 'bg-white border-white text-black'
+                }`}
               >
-                {isMuted ? <VolumeX className="w-4 h-4 text-[#e50914]" /> : <Volume2 className="w-4 h-4" />}
+                {isMuted ? (
+                  <VolumeX className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Volume2 className="w-4 h-4" aria-hidden="true" />
+                )}
               </button>
 
-              <span className="ml-1 text-sm font-bold text-white truncate">{title}</span>
+              <span className="ml-1.5 text-sm font-bold tracking-[-0.02em] text-white truncate">
+                {title}
+              </span>
             </div>
 
             <div className="flex items-center gap-2 shrink-0 relative">
@@ -870,9 +869,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(true)}
-                  className="h-9 px-3 rounded-lg bg-[#e50914] hover:bg-red-600 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="h-10 px-4 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-transform duration-150 active:scale-95"
                 >
-                  <List className="w-4 h-4" />
+                  <List className="w-4 h-4" aria-hidden="true" />
                   <span>Canais</span>
                 </button>
               )}
@@ -882,29 +881,31 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowSourceMenu((v) => !v)}
-                    className="h-9 px-3 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5 whitespace-nowrap"
+                    className="h-10 px-3.5 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap transition-colors duration-150"
                   >
-                    <Layers className="w-3.5 h-3.5 text-[#e50914]" />
-                    <span className="tabular-nums">
+                    <Layers className="w-3.5 h-3.5 text-[#a1a1a8]" aria-hidden="true" />
+                    <span className="tnum">
                       Fonte {currentSourceIndex + 1}/{playableSources.length}
                     </span>
                   </button>
 
                   {showSourceMenu && (
-                    <div className="absolute right-0 bottom-11 w-60 max-h-56 overflow-y-auto rounded-xl bg-[#12141c] border border-white/15 p-1.5 space-y-1 z-40">
+                    <div className="absolute right-0 bottom-12 w-60 max-h-56 overflow-y-auto rounded-[18px] bg-[#1c1c1e] border border-[#38383a] p-1.5 space-y-1 z-40">
                       {playableSources.map((src, idx) => (
                         <button
                           key={`${src.url}_${idx}`}
                           type="button"
                           onClick={() => handleSelectSource(idx)}
-                          className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 ${
+                          className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors duration-150 ${
                             idx === currentSourceIndex
-                              ? 'bg-[#e50914] text-white font-semibold'
-                              : 'text-zinc-300 hover:bg-white/10'
+                              ? 'bg-white text-black font-semibold'
+                              : 'text-white hover:bg-[#2c2c2e]'
                           }`}
                         >
                           <span className="truncate">{src.name}</span>
-                          {idx === currentSourceIndex && <Check className="w-3.5 h-3.5 shrink-0" />}
+                          {idx === currentSourceIndex && (
+                            <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          )}
                         </button>
                       ))}
                     </div>
@@ -916,9 +917,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 type="button"
                 onClick={toggleFullscreen}
                 aria-label="Sair da tela cheia"
-                className="h-9 w-9 shrink-0 rounded-lg bg-[#161822] hover:bg-[#222534] border border-white/10 text-zinc-200 flex items-center justify-center"
+                className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-white flex items-center justify-center transition-colors duration-150"
               >
-                <Minimize className="w-4 h-4" />
+                <Minimize className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
