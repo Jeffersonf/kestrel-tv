@@ -811,7 +811,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 type="button"
                 onClick={togglePlayButton}
                 aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
-                className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-white flex items-center justify-center transition-colors duration-150"
+                className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-white flex items-center justify-center transition-colors duration-150"
               >
                 {isPlaying ? (
                   <Pause className="w-4 h-4" aria-hidden="true" />
@@ -825,7 +825,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   type="button"
                   onClick={onPrevChannel}
                   aria-label="Canal anterior"
-                  className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-white flex items-center justify-center transition-colors duration-150"
+                  className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-white flex items-center justify-center transition-colors duration-150"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -836,7 +836,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   type="button"
                   onClick={onNextChannel}
                   aria-label="Próximo canal"
-                  className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-white flex items-center justify-center transition-colors duration-150"
+                  className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-white flex items-center justify-center transition-colors duration-150"
                 >
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -846,10 +846,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 type="button"
                 onClick={toggleMute}
                 aria-label={isMuted ? 'Ativar som' : 'Silenciar'}
-                className={`h-10 w-10 shrink-0 rounded-full border flex items-center justify-center transition-colors duration-150 ${
+                className={`h-10 w-10 shrink-0 rounded-full flex items-center justify-center transition-colors duration-150 ${
                   isMuted
-                    ? 'bg-[#1c1c1e] border-[#38383a] text-[#ff4d63]'
-                    : 'bg-white border-white text-black'
+                    ? 'bg-[#1c1c1e] text-[#ff4d63]'
+                    : 'bg-white text-black'
                 }`}
               >
                 {isMuted ? (
@@ -881,16 +881,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowSourceMenu((v) => !v)}
-                    className="h-10 px-3.5 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap transition-colors duration-150"
+                    className="h-10 px-3.5 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap transition-colors duration-150"
                   >
-                    <Layers className="w-3.5 h-3.5 text-[#a1a1a8]" aria-hidden="true" />
+                    <Layers className="w-3.5 h-3.5 text-[#98989f]" aria-hidden="true" />
                     <span className="tnum">
                       Fonte {currentSourceIndex + 1}/{playableSources.length}
                     </span>
                   </button>
 
                   {showSourceMenu && (
-                    <div className="absolute right-0 bottom-12 w-60 max-h-56 overflow-y-auto rounded-[18px] bg-[#1c1c1e] border border-[#38383a] p-1.5 space-y-1 z-40">
+                    <div className="absolute right-0 bottom-12 w-60 max-h-56 overflow-y-auto rounded-[18px] bg-[#2c2c2e] p-1.5 space-y-0.5 z-40">
                       {playableSources.map((src, idx) => (
                         <button
                           key={`${src.url}_${idx}`}
@@ -898,8 +898,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                           onClick={() => handleSelectSource(idx)}
                           className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors duration-150 ${
                             idx === currentSourceIndex
-                              ? 'bg-white text-black font-semibold'
-                              : 'text-white hover:bg-[#2c2c2e]'
+                              ? 'bg-[#3a3a3c] text-white font-semibold'
+                              : 'text-white/85 hover:bg-[#3a3a3c]/60'
                           }`}
                         >
                           <span className="truncate">{src.name}</span>
@@ -917,7 +917,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 type="button"
                 onClick={toggleFullscreen}
                 aria-label="Sair da tela cheia"
-                className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-white flex items-center justify-center transition-colors duration-150"
+                className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-white flex items-center justify-center transition-colors duration-150"
               >
                 <Minimize className="w-4 h-4" aria-hidden="true" />
               </button>

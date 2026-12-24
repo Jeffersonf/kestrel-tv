@@ -51,10 +51,10 @@ export const TvOSDBanner: React.FC<TvOSDBannerProps> = ({
       }`}
     >
       {/* Superfície sólida #1C1C1E sem blur (zero custo GPU na TV) */}
-      <div className="bg-[#1c1c1e] border border-[#38383a] rounded-[22px] p-3.5 sm:p-4">
+      <div className="bg-[#1c1c1e] rounded-[22px] p-3.5 sm:p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="px-2.5 py-1.5 rounded-xl bg-white text-black font-bold text-sm sm:text-base tnum shrink-0">
+            <div className="px-2.5 py-1.5 rounded-xl bg-[#2c2c2e] text-white font-bold text-sm sm:text-base tnum shrink-0">
               {inputNumber ? `${inputNumber}_` : String(channelNumber).padStart(2, '0')}
             </div>
 

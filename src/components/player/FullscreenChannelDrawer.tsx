@@ -221,10 +221,10 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
     >
       {/* Superfície sólida #1C1C1E sem blur (60fps na Android TV) */}
       <div
-        className="h-full flex bg-[#1c1c1e] border-r border-[#38383a] max-w-[85vw]"
+        className="h-full flex bg-[#1c1c1e] max-w-[85vw]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-13 xl:w-14 shrink-0 px-2 border-r border-[#38383a]/70 bg-black flex flex-col items-center py-3 gap-2">
+        <div className="w-13 xl:w-14 shrink-0 px-2 bg-[#141416] flex flex-col items-center py-3 gap-2">
           {(
             [
               { id: 'channels', label: 'Canais', Icon: List },
@@ -242,7 +242,7 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
                 aria-label={label}
                 onClick={() => setActiveTab(id)}
                 className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-150 ${
-                  active ? 'bg-white text-black' : 'text-[#a1a1a8] hover:text-white hover:bg-[#2c2c2e]'
+                  active ? 'bg-[#3a3a3c] text-white' : 'text-[#98989f] hover:text-white hover:bg-[#2c2c2e]'
                 }`}
               >
                 <Icon className="w-4 h-4" aria-hidden="true" />
@@ -332,19 +332,15 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
                     tabIndex={0}
                     onMouseEnter={() => setFocusedIdx(idx)}
                     onClick={() => onSelectChannel(ch)}
-                    className={`px-2.5 py-2 rounded-[14px] flex items-center gap-2.5 cursor-pointer transition-colors duration-150 ${
+                    className={`px-2.5 py-2.5 rounded-[14px] flex items-center gap-2.5 cursor-pointer transition-colors duration-150 ${
                       isFocused
-                        ? 'bg-white text-black'
+                        ? 'bg-[#3a3a3c] text-white'
                         : isPlayingChannel
                         ? 'bg-[#2c2c2e] text-white'
-                        : 'text-white hover:bg-[#2c2c2e]'
+                        : 'text-white/85 hover:bg-[#2c2c2e]/70'
                     }`}
                   >
-                    <div
-                      className={`w-9 h-6 rounded-lg flex items-center justify-center shrink-0 overflow-hidden p-0.5 ${
-                        isFocused ? 'bg-black/10' : 'bg-[#2c2c2e]'
-                      }`}
-                    >
+                    <div className="w-9 h-6 rounded-lg bg-[#2c2c2e] flex items-center justify-center shrink-0 overflow-hidden p-0.5">
                       {ch.logo ? (
                         <img
                           src={ch.logo}
@@ -353,10 +349,7 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
                           className="max-w-full max-h-full object-contain"
                         />
                       ) : (
-                        <Tv
-                          className={`w-3.5 h-3.5 ${isFocused ? 'text-black/60' : 'text-[#a1a1a8]'}`}
-                          aria-hidden="true"
-                        />
+                        <Tv className="w-3.5 h-3.5 text-[#98989f]" aria-hidden="true" />
                       )}
                     </div>
 
@@ -364,26 +357,20 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
                       <div className="flex items-center gap-1.5">
                         {isPlayingChannel && (
                           <Play
-                            className={`w-3 h-3 shrink-0 ${
-                              isFocused ? 'fill-black text-black' : 'fill-[#30d158] text-[#30d158]'
-                            }`}
+                            className="w-3 h-3 shrink-0 fill-[#30d158] text-[#30d158]"
                             aria-hidden="true"
                           />
                         )}
                         <span
                           className={`text-xs xl:text-sm truncate ${
-                            isFocused ? 'font-bold text-black' : 'font-semibold text-white'
+                            isFocused ? 'font-semibold text-white' : 'font-medium text-white/90'
                           }`}
                         >
                           {ch.name}
                         </span>
                       </div>
                       {epg?.current?.title && (
-                        <div
-                          className={`text-[11px] truncate ${
-                            isFocused ? 'text-black/70' : 'text-[#a1a1a8]'
-                          }`}
-                        >
+                        <div className="text-[11px] truncate text-[#98989f]">
                           {epg.current.title}
                         </div>
                       )}
@@ -398,13 +385,7 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
                           onToggleFavorite(ch.id);
                         }}
                         className={`p-1 shrink-0 ${
-                          isFav
-                            ? isFocused
-                              ? 'text-black'
-                              : 'text-white'
-                            : isFocused
-                            ? 'text-black/35 hover:text-black'
-                            : 'text-[#6e6e74] hover:text-white'
+                          isFav ? 'text-white' : 'text-[#6e6e74] hover:text-white'
                         }`}
                       >
                         <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} aria-hidden="true" />

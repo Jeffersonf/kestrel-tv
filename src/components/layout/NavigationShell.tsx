@@ -48,7 +48,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
         isFixedLayout ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
       } bg-black text-white flex flex-col`}
     >
-      {/* Header minimalista (Coruja / Tuiuiú / Andorinha): fundo preto puro, trilha segmentada em #1C1C1E, ativo branco/preto */}
+      {/* Topo calmo e sem borda: trilha #1C1C1E com ativo grafite suave #3A3A3C (igual Tuiuiú / Coruja) */}
       <header className="shrink-0 h-12 xl:h-16 w-full bg-black">
         <div className="h-full max-w-[1680px] mx-auto px-4 sm:px-6 xl:px-8 flex items-center justify-between gap-4">
           <button
@@ -56,7 +56,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             onClick={() => onTabChange('tv')}
             className="flex items-center gap-2.5 rounded-xl px-1 py-1 transition-transform duration-150 active:scale-95"
           >
-            <div className="w-7 h-7 xl:w-8 xl:h-8 rounded-[10px] bg-[#1c1c1e] border border-[#38383a] flex items-center justify-center text-white">
+            <div className="w-7 h-7 xl:w-8 xl:h-8 rounded-[10px] bg-[#1c1c1e] flex items-center justify-center text-white">
               <Radio className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
             </div>
             <span className="text-[15px] xl:text-lg font-bold tracking-[-0.025em] text-white">
@@ -64,10 +64,10 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             </span>
           </button>
 
-          {/* Navegação segmentada estilo iOS / Apple Home (ativa em TV/Desktop >= md: 768px) */}
+          {/* Navegação segmentada sem bordas, igual ao Coruja / Tuiuiú */}
           <nav
             aria-label="Navegação principal"
-            className="hidden md:flex items-center gap-1 p-1 rounded-full bg-[#1c1c1e] border border-[#38383a]/70"
+            className="hidden md:flex items-center gap-1 p-1 rounded-full bg-[#1c1c1e]"
           >
             {navItems.map(({ id, label, icon: Icon }) => {
               const active = activeTab === id;
@@ -78,9 +78,7 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                   onClick={() => onTabChange(id)}
                   aria-current={active ? 'page' : undefined}
                   className={`h-8 xl:h-9 px-4 xl:px-5 rounded-full text-xs xl:text-sm font-semibold flex items-center gap-2 transition-colors duration-150 ${
-                    active
-                      ? 'bg-white text-black'
-                      : 'text-[#a1a1a8] hover:text-white'
+                    active ? 'bg-[#3a3a3c] text-white' : 'text-[#98989f] hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 xl:w-4 xl:h-4" strokeWidth={2} aria-hidden="true" />
@@ -90,20 +88,19 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
             })}
           </nav>
 
-          {/* Direita: instalar (PWA) + relógio tabular */}
           <div className="flex items-center gap-2.5">
             {!isInstalled && isInstallable && (
               <button
                 type="button"
                 onClick={promptInstall}
-                className="h-8 xl:h-9 px-3 rounded-full bg-[#1c1c1e] border border-[#38383a] text-white text-xs font-semibold flex items-center gap-1.5 transition-transform duration-150 active:scale-95"
+                className="h-8 xl:h-9 px-3.5 rounded-full bg-white text-black text-xs font-bold flex items-center gap-1.5 transition-transform duration-150 active:scale-95"
               >
                 <Download className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
                 <span className="hidden sm:inline">Instalar</span>
               </button>
             )}
 
-            <span className="text-xs xl:text-[15px] font-semibold text-[#a1a1a8] tnum">
+            <span className="text-xs xl:text-[15px] font-medium text-[#98989f] tnum">
               {clock}
             </span>
           </div>
@@ -112,16 +109,16 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
 
       <main
         className={`flex-1 flex flex-col ${
-          isFixedLayout ? 'min-h-0 overflow-hidden pb-20 md:pb-0' : 'pb-24 md:pb-0'
+          isFixedLayout ? 'min-h-0 overflow-hidden pb-24 md:pb-0' : 'pb-28 md:pb-0'
         }`}
       >
         {children}
       </main>
 
-      {/* Navegação mobile em cápsula flutuante (padrão Tuiuiú / Andorinha) */}
+      {/* Barra inferior flutuante em cápsula — fiel a home-dark.png / contas-dark.png / config-dark.png do Tuiuiú */}
       <nav
         aria-label="Navegação mobile"
-        className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[min(360px,calc(100%-32px))] p-1.5 rounded-full bg-[#1c1c1e] border border-[#38383a] pb-safe"
+        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(340px,calc(100%-32px))] p-1.5 rounded-full bg-[#1c1c1e] pb-safe"
       >
         <div className="grid grid-cols-3 gap-1">
           {navItems.map(({ id, label, icon: Icon }) => {
@@ -132,12 +129,12 @@ export const NavigationShell: React.FC<NavigationShellProps> = ({
                 type="button"
                 onClick={() => onTabChange(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`h-11 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
-                  active ? 'bg-white text-black' : 'text-[#a1a1a8]'
+                className={`h-12 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 ${
+                  active ? 'bg-[#2c2c2e] text-white' : 'text-[#98989f]'
                 }`}
               >
-                <Icon className="w-4 h-4" strokeWidth={active ? 2.2 : 1.75} aria-hidden="true" />
-                <span className="text-[11px] font-semibold leading-none">{label}</span>
+                <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.2 : 1.75} aria-hidden="true" />
+                <span className="text-[11px] font-medium leading-none">{label}</span>
               </button>
             );
           })}

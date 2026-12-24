@@ -17,7 +17,8 @@ Direção visual unificada com a família de apps do mesmo dono (**Tuiuiú**, **
 | `live` | `#30D158` | Exclusivo para ponto/indicador "Ao vivo" e switches ativos |
 | `alert` / `alert-text` | `#E60128` / `#FF4D63` | Exclusivo para erro, falha de sinal, mudo e remoção |
 
-- **Estado ativo ("On") é sempre branco (`#FFFFFF`) com texto/ícone preto (`#000000`):** aba selecionada, canal em foco/tocando, filtro ativo, botão primário ("Tela cheia", "Salvar alterações").
+- **Sem bordas externas duras:** cards e painéis `#1C1C1E` repousam diretamente sobre o fundo `#000000` (fiel aos renders reais de Tuiuiú e Coruja). Divisores internos sutis apenas em `rgba(255,255,255,0.06)`.
+- **Hierarquia real de seleção:** abas e linhas selecionadas usam grafite suave (`#2C2C2E` / `#3A3A3C` com texto branco e ponto verde `#30D158` no canal no ar). **Branco cheio (`#FFFFFF`) com texto preto (`#000000`)** fica reservado apenas para a ação principal da tela (`Tela cheia`, `Salvar`, `Marcar`) e filtros pílula ativos.
 - **Verde** só indica "Ao vivo" ou switch ligado. **Vermelho** só indica erro, alerta ou ação destrutiva.
 - **Zero gradientes decorativos, zero `backdrop-blur` sobre vídeo e zero emojis unicode na UI** (somente ícones Lucide SVG monocromáticos).
 

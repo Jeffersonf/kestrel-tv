@@ -262,28 +262,26 @@ export const FootballView: React.FC<FootballViewProps> = ({
   const markedCount = allMatches.filter((m) => m.isCustom || pinnedIds.includes(m.id)).length;
   const liveCount = allMatches.filter((m) => m.status === 'LIVE').length;
 
-  // Modo assistir jogo
+  // Modo assistir jogo (mesmo visual macio sem bordas)
   if (watchingMatch) {
     return (
-      <div className="flex-1 min-h-0 w-full max-w-[1680px] mx-auto md:px-6 xl:px-8 md:py-3 xl:py-4 flex flex-col md:flex-row md:items-stretch md:gap-4 xl:gap-6 overflow-hidden">
-        <aside className="order-2 md:order-1 flex-1 md:flex-none md:w-[31%] xl:w-[28%] min-h-0 min-w-0 flex flex-col overflow-hidden bg-[#1c1c1e] md:rounded-[22px] border-t md:border border-[#38383a]">
-          <div className="shrink-0 h-11 xl:h-12 px-2.5 border-b border-[#38383a]/70 flex items-center justify-between gap-2">
+      <div className="flex-1 min-h-0 w-full max-w-[1680px] mx-auto px-0 md:px-6 xl:px-8 pt-1 md:pt-2 md:pb-5 flex flex-col md:flex-row md:items-stretch md:gap-5 xl:gap-7 overflow-hidden">
+        <aside className="order-2 md:order-1 flex-1 md:flex-none md:w-[30%] xl:w-[27%] min-h-0 min-w-0 flex flex-col overflow-hidden bg-black md:bg-[#1c1c1e] md:rounded-[22px] px-4 md:px-0 pt-3 md:pt-0">
+          <div className="shrink-0 h-11 xl:h-12 md:px-3 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setWatchingMatch(null)}
-              className="h-8 px-3 rounded-full bg-[#2c2c2e] hover:bg-[#3a3a3c] text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors duration-150"
+              className="h-8 px-3 rounded-full bg-[#1c1c1e] md:bg-[#2c2c2e] text-xs font-semibold text-white inline-flex items-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Jogos</span>
             </button>
-            <span className="text-xs font-medium text-[#a1a1a8] tnum">
-              Esportes ({sportsChannels.length})
-            </span>
+            <span className="text-xs text-[#98989f] tnum">Esportes ({sportsChannels.length})</span>
           </div>
 
           <div
             data-channel-list="true"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-[#1c1c1e] rounded-[22px] md:rounded-none p-2 space-y-0.5"
           >
             {sportsChannels.slice(0, 60).map((ch, idx) => {
               const isSelected = activeChannel?.id === ch.id;
@@ -295,17 +293,11 @@ export const FootballView: React.FC<FootballViewProps> = ({
                     if (isSelected) handleToggleFullscreen();
                     else setSelectedChannel(ch);
                   }}
-                  className={`w-full text-left px-2.5 py-2 rounded-[14px] flex items-center gap-2.5 transition-colors duration-150 ${
-                    isSelected
-                      ? 'bg-white text-black'
-                      : 'text-white hover:bg-[#2c2c2e]'
+                  className={`w-full text-left px-2.5 py-2.5 rounded-[14px] flex items-center gap-2.5 transition-colors duration-150 ${
+                    isSelected ? 'bg-[#3a3a3c] text-white' : 'text-white/85 hover:bg-[#2c2c2e]/70'
                   }`}
                 >
-                  <div
-                    className={`w-9 h-6 rounded-lg flex items-center justify-center shrink-0 overflow-hidden p-0.5 ${
-                      isSelected ? 'bg-black/10' : 'bg-[#2c2c2e]'
-                    }`}
-                  >
+                  <div className="w-9 h-6 rounded-lg bg-[#2c2c2e] flex items-center justify-center shrink-0 overflow-hidden p-0.5">
                     {ch.logo ? (
                       <img
                         src={ch.logo}
@@ -314,39 +306,38 @@ export const FootballView: React.FC<FootballViewProps> = ({
                         className="max-w-full max-h-full object-contain"
                       />
                     ) : (
-                      <Tv
-                        className={`w-3.5 h-3.5 ${isSelected ? 'text-black/60' : 'text-[#a1a1a8]'}`}
-                        aria-hidden="true"
-                      />
+                      <Tv className="w-3.5 h-3.5 text-[#98989f]" aria-hidden="true" />
                     )}
                   </div>
-                  <span
-                    className={`text-[11px] font-medium tnum shrink-0 min-w-[16px] ${
-                      isSelected ? 'text-black/60' : 'text-[#6e6e74]'
-                    }`}
-                  >
+                  <span className="text-[11px] text-[#6e6e74] tnum shrink-0 min-w-[16px]">
                     {idx + 1}
                   </span>
-                  <span
-                    className={`text-xs xl:text-sm truncate ${
-                      isSelected ? 'font-bold text-black' : 'font-medium text-white'
-                    }`}
-                  >
-                    {ch.name}
-                  </span>
+                  <span className="text-[13px] xl:text-sm font-medium truncate flex-1">{ch.name}</span>
+                  {isSelected && <span className="w-2 h-2 rounded-full bg-[#30d158] shrink-0 mr-1" />}
                 </button>
               );
             })}
           </div>
         </aside>
 
-        <div className="order-1 md:order-2 shrink-0 md:flex-1 min-w-0 flex flex-col justify-center gap-2.5 xl:gap-3.5">
+        <div className="order-1 md:order-2 shrink-0 md:flex-1 min-w-0 flex flex-col justify-center gap-3 xl:gap-4 px-4 md:px-0">
+          {activeChannel && (
+            <div>
+              <h1 className="text-[24px] xl:text-[32px] font-bold tracking-[-0.03em] text-white truncate">
+                {activeChannel.name}
+              </h1>
+              <p className="mt-1 text-xs xl:text-sm text-[#98989f] truncate">
+                {watchingMatch.homeTeam.name} × {watchingMatch.awayTeam.name} · {watchingMatch.league}
+              </p>
+            </div>
+          )}
+
           <div
             ref={stageRef}
             className={
               isFullscreen
                 ? 'fixed inset-0 z-50 bg-black w-screen h-screen'
-                : 'w-full bg-black md:rounded-[20px] overflow-hidden md:border md:border-[#38383a]'
+                : 'w-full bg-black rounded-[20px] overflow-hidden'
             }
           >
             <div className={isFullscreen ? 'w-full h-full' : 'w-full'}>
@@ -376,79 +367,65 @@ export const FootballView: React.FC<FootballViewProps> = ({
           </div>
 
           {activeChannel && (
-            <div className="shrink-0 bg-[#1c1c1e] border-b md:border border-[#38383a] md:rounded-[20px] px-4 py-3 flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] text-[#a1a1a8] truncate">
-                  {watchingMatch.homeTeam.name} × {watchingMatch.awayTeam.name} ·{' '}
-                  {watchingMatch.league}
-                </p>
-                <h1 className="text-base xl:text-xl font-bold tracking-[-0.025em] text-white truncate">
-                  {activeChannel.name}
-                </h1>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0 relative">
+            <div className="flex items-center justify-end gap-2 relative">
+              <div className="flex items-center gap-1 p-1 rounded-full bg-[#1c1c1e]">
                 <button
                   type="button"
                   onClick={() => onToggleFavorite(activeChannel.id)}
                   aria-label={isCurrentFav ? 'Remover dos favoritos' : 'Favoritar'}
-                  className={`h-9 xl:h-10 w-9 xl:w-10 rounded-full border flex items-center justify-center transition-colors duration-150 ${
-                    isCurrentFav
-                      ? 'bg-white border-white text-black'
-                      : 'bg-[#2c2c2e] hover:bg-[#3a3a3c] border-[#38383a] text-white'
+                  className={`h-9 w-9 rounded-full flex items-center justify-center ${
+                    isCurrentFav ? 'bg-[#3a3a3c] text-white' : 'text-[#98989f] hover:text-white'
                   }`}
                 >
-                  <Star className={`w-4 h-4 ${isCurrentFav ? 'fill-black' : ''}`} aria-hidden="true" />
+                  <Star className={`w-4 h-4 ${isCurrentFav ? 'fill-white' : ''}`} aria-hidden="true" />
                 </button>
-
                 {sourceControl && sourceControl.total > 1 && (
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setShowSourcePicker((v) => !v)}
-                      className="h-9 xl:h-10 px-3 rounded-full bg-[#2c2c2e] hover:bg-[#3a3a3c] border border-[#38383a] text-xs font-semibold text-white flex items-center gap-1.5 transition-colors duration-150"
-                    >
-                      <Layers className="w-3.5 h-3.5 text-[#a1a1a8]" aria-hidden="true" />
-                      <span className="tnum">
-                        Fonte {sourceControl.currentIndex + 1}/{sourceControl.total}
-                      </span>
-                    </button>
-                    {showSourcePicker && (
-                      <div className="absolute right-0 bottom-12 w-56 max-h-52 overflow-y-auto rounded-[18px] bg-[#1c1c1e] border border-[#38383a] p-1.5 space-y-1 z-40">
-                        {sourceControl.sources.map((src, idx) => (
-                          <button
-                            key={`${src.name}_${idx}`}
-                            type="button"
-                            onClick={() => {
-                              sourceControl.selectSource(idx);
-                              setShowSourcePicker(false);
-                            }}
-                            className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors duration-150 ${
-                              idx === sourceControl.currentIndex
-                                ? 'bg-white text-black font-semibold'
-                                : 'text-white hover:bg-[#2c2c2e]'
-                            }`}
-                          >
-                            <span className="truncate">{src.name}</span>
-                            {idx === sourceControl.currentIndex && (
-                              <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSourcePicker((v) => !v)}
+                    className="h-9 px-3 rounded-full text-xs font-semibold text-white hover:bg-[#2c2c2e] flex items-center gap-1.5 tnum"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-[#98989f]" aria-hidden="true" />
+                    <span>
+                      Fonte {sourceControl.currentIndex + 1}/{sourceControl.total}
+                    </span>
+                  </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={handleToggleFullscreen}
-                  className="h-9 xl:h-10 px-3.5 xl:px-4 rounded-full bg-white hover:bg-zinc-200 text-xs xl:text-sm font-bold text-black inline-flex items-center gap-1.5 transition-transform duration-150 active:scale-95"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Tela cheia</span>
-                </button>
               </div>
+
+              {showSourcePicker && sourceControl && (
+                <div className="absolute right-0 bottom-12 w-56 max-h-52 overflow-y-auto rounded-[18px] bg-[#2c2c2e] p-1.5 space-y-0.5 z-40">
+                  {sourceControl.sources.map((src, idx) => (
+                    <button
+                      key={`${src.name}_${idx}`}
+                      type="button"
+                      onClick={() => {
+                        sourceControl.selectSource(idx);
+                        setShowSourcePicker(false);
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 ${
+                        idx === sourceControl.currentIndex
+                          ? 'bg-[#3a3a3c] text-white font-semibold'
+                          : 'text-white/85 hover:bg-[#3a3a3c]/60'
+                      }`}
+                    >
+                      <span className="truncate">{src.name}</span>
+                      {idx === sourceControl.currentIndex && (
+                        <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleToggleFullscreen}
+                className="h-11 px-5 rounded-full bg-white hover:bg-zinc-200 text-xs xl:text-sm font-bold text-black inline-flex items-center gap-1.5"
+              >
+                <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Tela cheia</span>
+              </button>
             </div>
           )}
         </div>
@@ -456,51 +433,25 @@ export const FootballView: React.FC<FootballViewProps> = ({
     );
   }
 
-  // Agenda de jogos limpa (estilo Apple Home / Coruja / Tuiuiú)
+  // Jogos — fiel a historico-dark.png / home-dark.png do Tuiuiú (Large Title, chips macios sem borda, cards #1C1C1E lisos)
   return (
-    <div className="flex-1 min-h-0 w-full max-w-[1680px] mx-auto px-4 sm:px-6 xl:px-8 py-3 xl:py-4 flex flex-col overflow-hidden">
-      <div className="shrink-0 flex items-center justify-between gap-3 mb-3.5 flex-wrap">
-        <div className="flex items-center gap-3 flex-wrap">
-          <h1 className="text-xl xl:text-2xl font-bold tracking-[-0.025em] text-white">
+    <div className="flex-1 min-h-0 w-full max-w-[1680px] mx-auto px-4 sm:px-6 xl:px-8 pt-2 xl:pt-4 pb-4 flex flex-col overflow-hidden">
+      <div className="shrink-0 flex items-start justify-between gap-4 mb-4">
+        <div>
+          <h1 className="text-[30px] xl:text-[36px] font-bold tracking-[-0.03em] leading-[1.08] text-white">
             Jogos
           </h1>
-
-          <div
-            role="group"
-            aria-label="Filtrar jogos"
-            className="flex items-center gap-1 p-1 rounded-full bg-[#1c1c1e] border border-[#38383a]/70"
-          >
-            {(
-              [
-                { id: 'all', label: `Todos (${allMatches.length})` },
-                { id: 'live', label: `Ao vivo (${liveCount})` },
-                { id: 'marked', label: `Marcados (${markedCount})` },
-              ] as const
-            ).map((pill) => {
-              const active = guideFilter === pill.id;
-              return (
-                <button
-                  key={pill.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setGuideFilter(pill.id)}
-                  className={`h-8 px-3.5 rounded-full text-xs font-semibold tnum transition-colors duration-150 ${
-                    active ? 'bg-white text-black' : 'text-[#a1a1a8] hover:text-white'
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              );
-            })}
-          </div>
+          <p className="text-xs sm:text-sm text-[#98989f] mt-1">
+            Partidas ao vivo e próximas com atalho direto pro canal
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0 pt-1">
           <button
             type="button"
             onClick={handleRefreshAgenda}
             aria-label="Atualizar jogos"
-            className="h-9 w-9 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] border border-[#38383a] text-[#a1a1a8] hover:text-white flex items-center justify-center transition-colors duration-150"
+            className="h-10 w-10 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-[#98989f] hover:text-white flex items-center justify-center transition-colors duration-150"
           >
             <RefreshCw
               className={`w-4 h-4 ${loadingAgenda ? 'animate-spin' : ''}`}
@@ -516,18 +467,44 @@ export const FootballView: React.FC<FootballViewProps> = ({
                 setSelectedChannelIdInput(selectableBroadcastChannels[0].id);
               }
             }}
-            className="h-9 px-3.5 rounded-full bg-white hover:bg-zinc-200 text-xs font-bold text-black inline-flex items-center gap-1.5 transition-transform duration-150 active:scale-95"
+            className="h-10 px-4 rounded-full bg-white hover:bg-zinc-200 text-xs sm:text-sm font-bold text-black inline-flex items-center gap-1.5 transition-transform duration-150 active:scale-95"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Marcar jogo</span>
+            <span>Marcar</span>
           </button>
         </div>
+      </div>
+
+      {/* Chips pílula fiéis a historico-dark.png (ativo branco/preto, inativo #1C1C1E sem borda) */}
+      <div className="shrink-0 flex items-center gap-2 mb-4 flex-wrap">
+        {(
+          [
+            { id: 'all', label: `Todos · ${allMatches.length}` },
+            { id: 'live', label: `Ao vivo · ${liveCount}` },
+            { id: 'marked', label: `Marcados · ${markedCount}` },
+          ] as const
+        ).map((pill) => {
+          const active = guideFilter === pill.id;
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setGuideFilter(pill.id)}
+              className={`h-9 px-4 rounded-full text-xs sm:text-[13px] font-semibold tnum transition-colors duration-150 ${
+                active ? 'bg-white text-black' : 'bg-[#1c1c1e] text-white/85 hover:bg-[#2c2c2e]'
+              }`}
+            >
+              {pill.label}
+            </button>
+          );
+        })}
       </div>
 
       {showAddForm && (
         <form
           onSubmit={handleAddCustomMatch}
-          className="shrink-0 mb-3.5 p-3.5 rounded-[22px] bg-[#1c1c1e] border border-[#38383a] grid grid-cols-1 md:grid-cols-6 gap-2.5 items-center"
+          className="shrink-0 mb-4 p-4 rounded-[22px] bg-[#1c1c1e] grid grid-cols-1 md:grid-cols-6 gap-2.5 items-center"
         >
           <input
             type="text"
@@ -535,7 +512,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
             value={homeInput}
             onChange={(e) => setHomeInput(e.target.value)}
             placeholder="Mandante (ex.: Santos)"
-            className="h-10 px-3 rounded-xl bg-[#2c2c2e] border border-[#38383a] text-xs text-white placeholder-[#a1a1a8]"
+            className="h-11 px-3.5 rounded-xl bg-[#2c2c2e] text-xs sm:text-sm text-white placeholder-[#98989f]"
           />
           <input
             type="text"
@@ -543,26 +520,26 @@ export const FootballView: React.FC<FootballViewProps> = ({
             value={awayInput}
             onChange={(e) => setAwayInput(e.target.value)}
             placeholder="Visitante (ex.: Palmeiras)"
-            className="h-10 px-3 rounded-xl bg-[#2c2c2e] border border-[#38383a] text-xs text-white placeholder-[#a1a1a8]"
+            className="h-11 px-3.5 rounded-xl bg-[#2c2c2e] text-xs sm:text-sm text-white placeholder-[#98989f]"
           />
           <input
             type="datetime-local"
             value={dateTimeInput}
             onChange={(e) => setDateTimeInput(e.target.value)}
-            className="h-10 px-3 rounded-xl bg-[#2c2c2e] border border-[#38383a] text-xs text-white tnum"
+            className="h-11 px-3.5 rounded-xl bg-[#2c2c2e] text-xs sm:text-sm text-white tnum"
           />
           <input
             type="text"
             value={leagueInput}
             onChange={(e) => setLeagueInput(e.target.value)}
             placeholder="Campeonato (opcional)"
-            className="h-10 px-3 rounded-xl bg-[#2c2c2e] border border-[#38383a] text-xs text-white placeholder-[#a1a1a8]"
+            className="h-11 px-3.5 rounded-xl bg-[#2c2c2e] text-xs sm:text-sm text-white placeholder-[#98989f]"
           />
           <select
             value={selectedChannelIdInput || selectableBroadcastChannels[0]?.id || ''}
             onChange={(e) => setSelectedChannelIdInput(e.target.value)}
             aria-label="Canal do jogo"
-            className="h-10 px-3 rounded-xl bg-[#2c2c2e] border border-[#38383a] text-xs text-white"
+            className="h-11 px-3 rounded-xl bg-[#2c2c2e] text-xs sm:text-sm text-white"
           >
             {selectableBroadcastChannels.map((ch) => (
               <option key={ch.id} value={ch.id} className="bg-[#1c1c1e]">
@@ -573,15 +550,15 @@ export const FootballView: React.FC<FootballViewProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="submit"
-              className="flex-1 h-10 px-4 rounded-xl bg-white hover:bg-zinc-200 text-xs font-bold text-black transition-transform duration-150 active:scale-95"
+              className="flex-1 h-11 px-4 rounded-full bg-white hover:bg-zinc-200 text-xs sm:text-sm font-bold text-black"
             >
               Salvar
             </button>
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              aria-label="Fechar formulário"
-              className="h-10 w-10 rounded-xl bg-[#2c2c2e] hover:bg-[#3a3a3c] text-white flex items-center justify-center transition-colors duration-150"
+              aria-label="Fechar"
+              className="h-11 w-11 rounded-full bg-[#2c2c2e] text-white flex items-center justify-center"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -594,28 +571,23 @@ export const FootballView: React.FC<FootballViewProps> = ({
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-4"
       >
         {loadingAgenda && filteredMatches.length === 0 ? (
-          <div className="h-60 flex flex-col items-center justify-center gap-2.5 text-xs text-[#a1a1a8]">
-            <div className="w-7 h-7 border-2 border-[#38383a] border-t-white rounded-full animate-spin" />
+          <div className="h-56 flex flex-col items-center justify-center gap-2.5 text-xs text-[#98989f]">
+            <div className="w-6 h-6 border-2 border-[#2c2c2e] border-t-white rounded-full animate-spin" />
             <span>Carregando jogos...</span>
           </div>
         ) : filteredMatches.length === 0 ? (
-          <div className="h-60 flex flex-col items-center justify-center gap-3 text-center px-4 bg-[#1c1c1e] rounded-[22px] border border-[#38383a]">
-            <Calendar className="w-8 h-8 text-[#6e6e74]" aria-hidden="true" />
-            <p className="text-sm text-[#a1a1a8]">
+          <div className="p-8 rounded-[22px] bg-[#1c1c1e] flex flex-col items-start gap-2.5 max-w-lg">
+            <Calendar className="w-7 h-7 text-[#6e6e74]" aria-hidden="true" />
+            <h2 className="text-base font-bold text-white">
               {guideFilter === 'live'
-                ? 'Nenhum jogo ao vivo agora.'
+                ? 'Nenhum jogo ao vivo agora'
                 : guideFilter === 'marked'
-                ? 'Nenhum jogo marcado.'
-                : 'Nenhum jogo disponível no momento.'}
+                ? 'Nenhum jogo marcado'
+                : 'Sem jogos hoje e amanhã'}
+            </h2>
+            <p className="text-sm text-[#98989f]">
+              Assim que houver partidas nas ligas monitoradas, elas aparecem aqui automaticamente.
             </p>
-            <button
-              type="button"
-              onClick={() => setShowAddForm(true)}
-              className="h-10 px-4 rounded-full bg-white text-xs font-bold text-black inline-flex items-center gap-1.5 transition-transform duration-150 active:scale-95"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>Marcar jogo</span>
-            </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 xl:gap-4">
@@ -642,7 +614,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
                       handleTuneMatch(match);
                     }
                   }}
-                  className="rounded-[22px] p-4 xl:p-5 bg-[#1c1c1e] border border-[#38383a] hover:border-[#5b5b60] cursor-pointer flex flex-col gap-3 transition-colors duration-150"
+                  className="rounded-[22px] p-4 xl:p-5 bg-[#1c1c1e] hover:bg-[#242426] cursor-pointer flex flex-col gap-3.5 transition-colors duration-150"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
@@ -652,7 +624,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
                           {match.statusText}
                         </span>
                       )}
-                      <span className="text-[11px] xl:text-xs font-medium text-[#a1a1a8] truncate">
+                      <span className="text-xs font-medium text-[#98989f] truncate">
                         {match.league}
                       </span>
                     </div>
@@ -664,13 +636,11 @@ export const FootballView: React.FC<FootballViewProps> = ({
                           onClick={() => handleTogglePin(match.id)}
                           aria-label={isPinned ? 'Desmarcar' : 'Marcar jogo'}
                           className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-150 ${
-                            isPinned
-                              ? 'bg-white text-black'
-                              : 'text-[#a1a1a8] hover:text-white hover:bg-[#2c2c2e]'
+                            isPinned ? 'bg-[#3a3a3c] text-white' : 'text-[#98989f] hover:text-white'
                           }`}
                         >
                           <Bell
-                            className={`w-3.5 h-3.5 ${isPinned ? 'fill-black' : ''}`}
+                            className={`w-3.5 h-3.5 ${isPinned ? 'fill-white' : ''}`}
                             aria-hidden="true"
                           />
                         </button>
@@ -679,7 +649,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
                           type="button"
                           onClick={() => handleRemoveCustomMatch(match.id)}
                           aria-label="Remover jogo"
-                          className="w-8 h-8 rounded-full text-[#a1a1a8] hover:text-[#ff4d63] hover:bg-[#2c2c2e] flex items-center justify-center transition-colors duration-150"
+                          className="w-8 h-8 rounded-full text-[#98989f] hover:text-[#ff4d63] flex items-center justify-center"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -689,7 +659,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
 
                   <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                     <div className="flex items-center justify-end gap-2.5 min-w-0">
-                      <span className="text-xs xl:text-base font-semibold text-white truncate text-right">
+                      <span className="text-sm xl:text-base font-semibold text-white truncate text-right">
                         {match.homeTeam.name}
                       </span>
                       {match.homeTeam.logo && (
@@ -702,17 +672,17 @@ export const FootballView: React.FC<FootballViewProps> = ({
                       )}
                     </div>
 
-                    <div className="text-center min-w-[64px] shrink-0">
+                    <div className="text-center min-w-[68px] shrink-0">
                       {isLiveMatch ? (
-                        <div className="text-base xl:text-xl font-bold text-white tnum">
+                        <div className="text-lg xl:text-2xl font-bold text-white tnum">
                           {match.homeTeam.score ?? 0} – {match.awayTeam.score ?? 0}
                         </div>
                       ) : (
                         <>
-                          <div className="text-base xl:text-xl font-bold text-white tnum leading-none tracking-[-0.02em]">
+                          <div className="text-lg xl:text-2xl font-bold text-white tnum leading-none tracking-[-0.02em]">
                             {time}
                           </div>
-                          <div className="text-[11px] text-[#a1a1a8] mt-1 tnum">{date}</div>
+                          <div className="text-[11px] text-[#98989f] mt-1 tnum">{date}</div>
                         </>
                       )}
                     </div>
@@ -726,13 +696,13 @@ export const FootballView: React.FC<FootballViewProps> = ({
                           className="w-8 h-8 xl:w-10 xl:h-10 object-contain shrink-0"
                         />
                       )}
-                      <span className="text-xs xl:text-base font-semibold text-white truncate">
+                      <span className="text-sm xl:text-base font-semibold text-white truncate">
                         {match.awayTeam.name}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#38383a]/70">
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.06]">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white truncate">
                       <Play className="w-3 h-3 fill-white text-white shrink-0" aria-hidden="true" />
                       <span className="truncate">
@@ -745,7 +715,7 @@ export const FootballView: React.FC<FootballViewProps> = ({
                         aria-label="Trocar canal"
                         value={matchedChannel?.id || ''}
                         onChange={(e) => handleOverrideChannel(match.id, e.target.value)}
-                        className="h-7 max-w-[130px] px-2 rounded-lg bg-[#2c2c2e] border border-[#38383a] text-[11px] text-white"
+                        className="h-7 max-w-[130px] px-2 rounded-lg bg-[#2c2c2e] text-[11px] text-white"
                       >
                         {selectableBroadcastChannels.map((ch) => (
                           <option key={ch.id} value={ch.id} className="bg-[#1c1c1e]">
