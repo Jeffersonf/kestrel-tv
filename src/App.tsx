@@ -3,6 +3,7 @@ import { NavigationShell, type NavTab } from './components/layout/NavigationShel
 import { LiveTvView } from './components/tv/LiveTvView';
 import { SettingsModal } from './components/layout/SettingsModal';
 import { FootballView } from './components/football/FootballView';
+import { focusStart, useSpatialNav } from './hooks/useSpatialNav';
 import { catalogService } from './services/catalogService';
 import { epgService } from './services/epgService';
 import { footballService } from './services/footballService';
@@ -26,6 +27,15 @@ export function App() {
     storageService.getRecentChannels()
   );
   const [epgVersion, setEpgVersion] = useState(0);
+
+  useSpatialNav();
+
+  // Na TV o controle já começa no canal que está tocando.
+  useEffect(() => {
+    if (!/KestrelTVApp/i.test(navigator.userAgent) || navigator.maxTouchPoints > 0) return;
+    const id = window.setTimeout(focusStart, 0);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const loadCatalogAndEpg = useCallback((forceRefresh = false) => {
     if (forceRefresh) catalogService.invalidateCache();

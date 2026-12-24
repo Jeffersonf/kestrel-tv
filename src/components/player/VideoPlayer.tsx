@@ -1,19 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import Hls from 'hls.js';
-import {
-  Play,
-  Pause,
-  Volume2,
-  VolumeX,
-  Minimize,
-  RefreshCw,
-  AlertCircle,
-  Layers,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  List,
-} from 'lucide-react';
+import { Icon } from '../common/Icon';
+import { SourcePicker } from '../tv/SourcePicker';
 import type { Channel, ChannelSource } from '../../types';
 import {
   proxyService,
@@ -642,15 +630,43 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         return;
       }
 
-      if (isFullscreen && !drawerOpen && channels.length > 0 && onSelectChannel) {
-        const isButtonFocused = tag === 'BUTTON' && target?.closest('[data-player-controls="true"]');
-        if (
-          e.key === 'ArrowLeft' ||
-          ((e.key === 'Enter' || e.key === ' ') && !isButtonFocused)
-        ) {
-          e.preventDefault();
-          setDrawerOpen(true);
+      if (!isFullscreen || drawerOpen) return;
+
+      const bar = containerRef.current?.querySelector('[data-player-controls="true"]');
+      const inBar = Boolean(target && bar?.contains(target));
+      const menu = bar?.querySelector('[data-source-menu]');
+      const step = (list: HTMLElement[], by: number) => {
+        const at = list.indexOf(target as HTMLElement);
+        list[Math.min(list.length - 1, Math.max(0, at + by))]?.focus();
+      };
+
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const by = e.key === 'ArrowDown' ? 1 : -1;
+        if (menu) {
+          step(Array.from(menu.querySelectorAll<HTMLElement>('button')), by);
+          return;
         }
+        target?.blur();
+        if (by > 0) onNextChannel?.();
+        else onPrevChannel?.();
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || (e.key === 'ArrowLeft' && inBar)) {
+        e.preventDefault();
+        if (menu) return;
+        revealControls();
+        const buttons = Array.from(bar?.querySelectorAll<HTMLElement>('button') || []);
+        if (!inBar) buttons[0]?.focus();
+        else step(buttons, e.key === 'ArrowRight' ? 1 : -1);
+        return;
+      }
+
+      const ok = e.key === 'Enter' || e.key === ' ';
+      if (channels.length > 0 && onSelectChannel && (e.key === 'ArrowLeft' || (ok && tag !== 'BUTTON'))) {
+        e.preventDefault();
+        setDrawerOpen(true);
       }
     };
 
@@ -663,8 +679,21 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     drawerOpen,
     channels.length,
     onSelectChannel,
+    onPrevChannel,
+    onNextChannel,
     setDrawerOpen,
   ]);
+
+  // Barra escondida não segura o foco: o próximo OK volta a abrir a lista.
+  const barVisible =
+    isFullscreen &&
+    !drawerOpen &&
+    (showControls || showSourceMenu || (!isPlaying && !isLoading && !displayError));
+  useEffect(() => {
+    if (barVisible) return;
+    const focused = document.activeElement as HTMLElement | null;
+    if (focused?.closest('[data-player-controls="true"]')) focused.blur();
+  }, [barVisible]);
 
   const handleRetry = () => {
     clearRetryTimer();
@@ -688,9 +717,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     <div
       ref={containerRef}
       data-player-container="true"
+      data-player-fullscreen={isFullscreen}
+      data-theme="dark"
       onMouseMove={isFullscreen ? revealControls : undefined}
       onTouchStart={isFullscreen ? revealControls : undefined}
-      className={`relative w-full bg-black overflow-hidden select-none ${
+      className={`relative w-full bg-black text-label overflow-hidden select-none ${
         isFullscreen ? 'h-full' : 'aspect-video'
       }`}
     >
@@ -749,180 +780,103 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         <button
           type="button"
           onClick={toggleMute}
-          className="absolute top-3 right-3 z-30 h-9 px-3.5 rounded-full bg-white text-black text-xs font-bold flex items-center gap-2"
+          className="btn btn-main absolute right-3 top-3 z-30 h-10 px-4 text-[14px]"
         >
-          <VolumeX className="w-4 h-4 text-[#e60128]" aria-hidden="true" />
-          <span>Ativar som</span>
+          <Icon name="volume_off" />
+          Ativar som
         </button>
       )}
 
       {!isLoading && statusNotice && !displayError && !drawerOpen && (
-        <div className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-full bg-[#1c1c1e] border border-[#38383a] text-[11px] font-medium text-white flex items-center gap-2 pointer-events-none">
-          <div className="w-3 h-3 rounded-full border-2 border-[#38383a] border-t-white animate-spin" />
-          <span>{statusNotice}</span>
+        <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-full border border-hair bg-surface px-3.5 py-2 text-[13px] font-medium">
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-pill border-t-accent" />
+          {statusNotice}
         </div>
       )}
 
       {isLoading && !displayError && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/75 pointer-events-none gap-2.5 px-4 text-center">
-          <div className="w-7 h-7 rounded-full border-2 border-[#38383a] border-t-white animate-spin" />
-          <p className="text-xs font-medium text-[#a1a1a8]">
-            {statusNotice || `Carregando ${title}...`}
-          </p>
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/75 px-4 text-center">
+          <span className="h-9 w-9 animate-spin rounded-full border-[3px] border-pill border-t-accent" />
+          <p className="text-[15px] font-medium text-label-2">{statusNotice || title}</p>
         </div>
       )}
 
       {displayError && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/95 p-5 text-center gap-3">
-          <AlertCircle className="w-8 h-8 text-[#ff4d63]" strokeWidth={1.75} aria-hidden="true" />
-          <div className="max-w-md space-y-1">
-            <h4 className="text-sm font-semibold text-white">Sinal indisponível</h4>
-            <p className="text-xs text-[#a1a1a8]">{displayError}</p>
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black p-5 text-center">
+          <Icon name="error_outline" className="h-10 w-10 text-alert" />
+          <div className="max-w-md">
+            <h4 className="text-[19px] font-medium">Sem sinal</h4>
             {reconnectCountdown !== null && reconnectCountdown > 0 && (
-              <p className="text-xs font-medium text-[#a1a1a8] pt-0.5 tnum">
-                Reconectando em {reconnectCountdown}s
+              <p className="tnum mt-0.5 text-[15px] text-label-2">
+                Nova tentativa em {reconnectCountdown} s
               </p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={handleRetry}
-            className="h-10 px-5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold flex items-center gap-2 transition-transform duration-150 active:scale-95"
-          >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+          <button type="button" onClick={handleRetry} className="btn btn-main">
+            <Icon name="refresh" />
             Tentar agora
           </button>
         </div>
       )}
 
-      {/* Controles em tela cheia: botões redondos #1C1C1E (40px), ativo branco/preto (estilo Coruja) */}
       {isFullscreen && (
         <div
           data-player-controls="true"
-          className={`absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-5 pt-10 pb-4 transition-opacity duration-150 ${
-            (showControls || !isPlaying || showSourceMenu) && !drawerOpen
-              ? 'opacity-100'
-              : 'opacity-0 pointer-events-none'
+          className={`absolute inset-x-0 bottom-0 z-30 flex items-center gap-2.5 bg-gradient-to-t from-black to-transparent px-5 pb-[calc(16px+env(safe-area-inset-bottom))] pt-10 transition-opacity duration-150 tv:px-12 tv:pb-6 ${
+            barVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={togglePlayButton}
-                aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
-                className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-white flex items-center justify-center transition-colors duration-150"
-              >
-                {isPlaying ? (
-                  <Pause className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <Play className="w-4 h-4 ml-0.5" aria-hidden="true" />
-                )}
-              </button>
-
-              {onPrevChannel && (
-                <button
-                  type="button"
-                  onClick={onPrevChannel}
-                  aria-label="Canal anterior"
-                  className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-white flex items-center justify-center transition-colors duration-150"
-                >
-                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                </button>
-              )}
-
-              {onNextChannel && (
-                <button
-                  type="button"
-                  onClick={onNextChannel}
-                  aria-label="Próximo canal"
-                  className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-white flex items-center justify-center transition-colors duration-150"
-                >
-                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={toggleMute}
-                aria-label={isMuted ? 'Ativar som' : 'Silenciar'}
-                className={`h-10 w-10 shrink-0 rounded-full flex items-center justify-center transition-colors duration-150 ${
-                  isMuted
-                    ? 'bg-[#1c1c1e] text-[#ff4d63]'
-                    : 'bg-white text-black'
-                }`}
-              >
-                {isMuted ? (
-                  <VolumeX className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <Volume2 className="w-4 h-4" aria-hidden="true" />
-                )}
-              </button>
-
-              <span className="ml-1.5 text-sm font-bold tracking-[-0.02em] text-white truncate">
-                {title}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0 relative">
-              {canOpenDrawer && (
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(true)}
-                  className="h-10 px-4 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-transform duration-150 active:scale-95"
-                >
-                  <List className="w-4 h-4" aria-hidden="true" />
-                  <span>Canais</span>
-                </button>
-              )}
-
-              {playableSources.length > 1 && (
-                <div className="relative shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowSourceMenu((v) => !v)}
-                    className="h-10 px-3.5 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap transition-colors duration-150"
-                  >
-                    <Layers className="w-3.5 h-3.5 text-[#98989f]" aria-hidden="true" />
-                    <span className="tnum">
-                      Fonte {currentSourceIndex + 1}/{playableSources.length}
-                    </span>
-                  </button>
-
-                  {showSourceMenu && (
-                    <div className="absolute right-0 bottom-12 w-60 max-h-56 overflow-y-auto rounded-[18px] bg-[#2c2c2e] p-1.5 space-y-0.5 z-40">
-                      {playableSources.map((src, idx) => (
-                        <button
-                          key={`${src.url}_${idx}`}
-                          type="button"
-                          onClick={() => handleSelectSource(idx)}
-                          className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors duration-150 ${
-                            idx === currentSourceIndex
-                              ? 'bg-[#3a3a3c] text-white font-semibold'
-                              : 'text-white/85 hover:bg-[#3a3a3c]/60'
-                          }`}
-                        >
-                          <span className="truncate">{src.name}</span>
-                          {idx === currentSourceIndex && (
-                            <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                aria-label="Sair da tela cheia"
-                className="h-10 w-10 shrink-0 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-white flex items-center justify-center transition-colors duration-150"
-              >
-                <Minimize className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={togglePlayButton}
+            aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
+            className="btn-round !border-transparent !bg-primary !text-white"
+          >
+            <Icon name={isPlaying ? 'pause' : 'play_arrow'} className="h-7 w-7" />
+          </button>
+          {onPrevChannel && (
+            <button type="button" onClick={onPrevChannel} aria-label="Canal anterior" className="btn-round">
+              <Icon name="chevron_left" className="h-7 w-7" />
+            </button>
+          )}
+          {onNextChannel && (
+            <button type="button" onClick={onNextChannel} aria-label="Próximo canal" className="btn-round">
+              <Icon name="chevron_right" className="h-7 w-7" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={isMuted ? 'Ativar som' : 'Silenciar'}
+            className={`btn-round ${isMuted ? '!text-alert' : ''}`}
+          >
+            <Icon name={isMuted ? 'volume_off' : 'volume_up'} className="h-6 w-6" />
+          </button>
+          <span className="ml-1 hidden min-w-0 flex-1 truncate text-[19px] font-medium sm:block">
+            {title}
+          </span>
+          <span className="flex-1 sm:hidden" />
+          {canOpenDrawer && (
+            <button type="button" onClick={() => setDrawerOpen(true)} className="btn btn-soft px-4">
+              <Icon name="list" className="h-6 w-6" />
+              Canais
+            </button>
+          )}
+          {playableSources.length > 1 && (
+            <SourcePicker
+              control={{
+                currentIndex: currentSourceIndex,
+                total: playableSources.length,
+                sources: playableSources.map((src) => ({ name: src.name })),
+                selectSource: handleSelectSource,
+              }}
+              open={showSourceMenu}
+              onOpenChange={setShowSourceMenu}
+            />
+          )}
+          <button type="button" onClick={toggleFullscreen} aria-label="Sair da tela cheia" className="btn-round">
+            <Icon name="fullscreen_exit" className="h-7 w-7" />
+          </button>
         </div>
       )}
     </div>

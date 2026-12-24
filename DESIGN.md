@@ -1,44 +1,38 @@
-# DESIGN.md — kestrelTV
+# Visual do kestrelTV
 
-Direção visual unificada com a família de apps do mesmo dono (**Tuiuiú**, **Coruja**, **Andorinha** e **Falcão**): fundo preto puro (`#000000`), superfícies grafite agrupadas (`#1C1C1E` / `#2C2C2E`), cantos generosos, tipografia limpa (`Inter`) com números tabulares, poucos controles e foco claro para controle remoto na TV.
+Mesmo visual do Tuiuiú, do Falcão e da Coruja, com a disposição de um app de TV. Escuro é o padrão; claro e automático ficam em Ajustes. O player e o que fica sobre o vídeo são sempre escuros (`data-theme="dark"` no player).
 
-## 1. Regras de Cor
+## Cores (`src/index.css`)
 
-| Token | Valor | Uso |
-|---|---|---|
-| `bg` | `#000000` | Fundo principal da tela (OLED / zero peso de GPU) |
-| `surface` | `#1C1C1E` | Cards, painéis, barra de navegação, OSD e drawer |
-| `surface-raised` | `#2C2C2E` | Inputs, chips inativos, botões secundários, hover |
-| `surface-pressed` | `#3A3A3C` | Estado pressionado |
-| `separator` | `#38383A` | Bordas de `1px` e divisores de lista |
-| `label` | `#FFFFFF` | Texto primário e preenchimento do estado ativo ("On") |
-| `label-secondary` | `#A1A1A8` | Subtítulos, metadados e itens inativos |
-| `label-tertiary` | `#6E6E74` | Dicas discretas e rótulos de apoio |
-| `live` | `#30D158` | Exclusivo para ponto/indicador "Ao vivo" e switches ativos |
-| `alert` / `alert-text` | `#E60128` / `#FF4D63` | Exclusivo para erro, falha de sinal, mudo e remoção |
+| Token | Escuro | Claro | Uso |
+|---|---|---|---|
+| bg | #0B0D0A | #F7F7F8 | Fundo |
+| surface | #121412 | #FFFFFF | Cartões, lista, barra de baixo |
+| subtle | #1A1C1A | #F1F1F4 | Campos |
+| pill | #232523 | #E9E9ED | Botões secundários |
+| hair | #262826 | #E4E4E8 | Bordas de 1px |
+| label / label-2 | #F4F6F2 / #A4A9A2 | #141416 / #5F5F66 | Textos |
+| primary | #7C3AED | igual | Ação principal, item escolhido, linha em foco |
+| accent / soft | #B48DFF / #2B1F47 | #6D28D9 / #ECE3FD | Ícones e canal no ar |
+| live / alert | #4ADE80 / #F87171 | #1E7D34 / #D70015 | Ao vivo / falha e remover |
 
-- **Sem bordas externas duras:** cards e painéis `#1C1C1E` repousam diretamente sobre o fundo `#000000` (fiel aos renders reais de Tuiuiú e Coruja). Divisores internos sutis apenas em `rgba(255,255,255,0.06)`.
-- **Hierarquia real de seleção:** abas e linhas selecionadas usam grafite suave (`#2C2C2E` / `#3A3A3C` com texto branco e ponto verde `#30D158` no canal no ar). **Branco cheio (`#FFFFFF`) com texto preto (`#000000`)** fica reservado apenas para a ação principal da tela (`Tela cheia`, `Salvar`, `Marcar`) e filtros pílula ativos.
-- **Verde** só indica "Ao vivo" ou switch ligado. **Vermelho** só indica erro, alerta ou ação destrutiva.
-- **Zero gradientes decorativos, zero `backdrop-blur` sobre vídeo e zero emojis unicode na UI** (somente ícones Lucide SVG monocromáticos).
+Regras: roxo é o que está ligado, escolhido ou em foco; verde só para "ao vivo"; sem vidro nem transparência; sem texto explicando a tela. Os logos dos canais ficam sobre placa escura nos dois temas, porque foram desenhados para fundo escuro.
 
-## 2. Tipografia
+## Letra e formas
 
-- Família: `Inter`, `system-ui`, `-apple-system`, sans-serif.
-- **1 único `<h1>` por tela**, tracking levemente negativo (`-0.025em`), peso `700`.
-- Horários, números de canal e placares sempre em `tabular-nums`.
+DM Sans (OFL, em `src/assets/fonts`), pesos 400 e 500. Números com `tnum`. Cartões 20px, linhas e campos 14px, botões e abas em pílula, janelas 28px. Ícones Material Rounded em `components/common/Icon.tsx`.
 
-## 3. Formas
+## Controle remoto
 
-- Vídeo e cards principais: `20px` a `22px` (`rounded-[20px]` / `rounded-[22px]`), borda fina `1px solid #38383A`.
-- Linhas internas: `14px` (`rounded-[14px]`).
-- Controles, campos e botões secundários: `12px` (`rounded-xl`).
-- Abas e cápsulas de navegação/status: `9999px` (`rounded-full`).
+- `hooks/useSpatialNav.ts` move o foco. Cada coluna ou faixa é um `data-nav-group`; `data-nav-start` marca por onde começar e `data-active` o item escolhido, que recebe o foco ao entrar no grupo.
+- Janela aberta usa `data-nav-modal` e segura o foco dentro dela.
+- Linha em foco (`.row`) fica inteira roxa; botão em foco ganha contorno de 3px. Nada essencial depende de passar o mouse.
+- Em tela cheia quem trata as setas é o `VideoPlayer`; com a lista aberta, o `FullscreenChannelDrawer`.
 
-## 4. Performance e Acessibilidade (TV / Mobile)
+## Tamanhos de tela (`tailwind.config.js`)
 
-- Sem `transition: all`: transições curtas (`150ms–200ms`) restritas a `opacity`, `transform`, `background-color`, `border-color` e `color`.
-- `@media (prefers-reduced-motion: reduce)` respeitado integralmente.
-- Hover restrito a `@media (hover: hover) and (pointer: fine)`.
-- Foco visível de alto contraste para controle remoto (`outline: 2px solid #FFFFFF; outline-offset: 2px`).
-- Buffer HLS leve (`10s / 16 MB`, sem prefetch agressivo) e listas paginadas para 60fps em Android TV.
+`tv` (900px ou mais, ou deitado a partir de 640px) usa abas em cima e lista ao lado do vídeo. Abaixo disso é o celular em pé. `low` é o celular deitado.
+
+## Ícone
+
+`public/icons/icon.svg`: quiriquiri (American kestrel) de perfil, fundo roxo da família. Os PNGs saem dele.

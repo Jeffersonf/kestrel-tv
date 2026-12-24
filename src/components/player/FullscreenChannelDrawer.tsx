@@ -1,19 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  List,
-  Star,
-  Clock,
-  Search,
-  Play,
-  X,
-  ChevronLeft,
-  ChevronRight,
-  Tv,
-} from 'lucide-react';
 import type { Channel } from '../../types';
+import { channelsOf, listCategories, searchChannels, ALL_CATEGORY } from '../../services/channelFilter';
 import { epgService } from '../../services/epgService';
-
-type DrawerTab = 'channels' | 'favorites' | 'recent' | 'search';
+import { ChannelLogo } from '../common/ChannelLogo';
+import { Icon } from '../common/Icon';
 
 interface FullscreenChannelDrawerProps {
   open: boolean;
@@ -27,28 +17,14 @@ interface FullscreenChannelDrawerProps {
   onToggleFavorite?: (channelId: string) => void;
 }
 
-const CATEGORY_ORDER = [
-  'Todos',
-  'TV Aberta',
-  'Esportes',
-  'Filmes e Séries',
-  'Notícias',
-  'Infantil',
-  'Músicas',
-  'Documentários',
-  'Variedades',
-];
+const SEARCH = 'Buscar';
+const PAGE = 60;
 
-function normalizeText(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-}
+/** Lista por cima do vídeo: categorias à esquerda, canais à direita. Tudo pelas setas e OK. */
+export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (props) =>
+  props.open ? <DrawerPanel {...props} /> : null;
 
-export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = ({
-  open,
+const DrawerPanel: React.FC<FullscreenChannelDrawerProps> = ({
   onClose,
   channels,
   activeChannelId,
@@ -58,348 +34,215 @@ export const FullscreenChannelDrawer: React.FC<FullscreenChannelDrawerProps> = (
   onSelectChannel,
   onToggleFavorite,
 }) => {
-  const [activeTab, setActiveTab] = useState<DrawerTab>('channels');
-  const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [focusedIdx, setFocusedIdx] = useState(0);
+  const categories = useMemo(() => [SEARCH, ...listCategories(channels)], [channels]);
+  const [category, setCategory] = useState<string>(ALL_CATEGORY);
+  const [column, setColumn] = useState<'categories' | 'channels'>('channels');
+  const [query, setQuery] = useState('');
+  const [focusedIdx, setFocusedIdx] = useState(() =>
+    Math.max(0, channels.findIndex((c) => c.id === activeChannelId))
+  );
 
-  const listRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const categories = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const ch of channels) {
-      counts.set(ch.category, (counts.get(ch.category) || 0) + 1);
-    }
-    const sorted = Array.from(counts.keys()).sort((a, b) => {
-      const ia = CATEGORY_ORDER.indexOf(a);
-      const ib = CATEGORY_ORDER.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return (counts.get(b) || 0) - (counts.get(a) || 0);
-    });
-    return ['Todos', ...sorted];
-  }, [channels]);
+  const list = useMemo(
+    () =>
+      category === SEARCH
+        ? searchChannels(channels, query)
+        : channelsOf(category, channels, favorites, recentChannelIds),
+    [channels, category, favorites, recentChannelIds, query]
+  );
+  const idx = Math.min(focusedIdx, Math.max(0, list.length - 1));
 
-  const visibleChannels = useMemo(() => {
-    let list = channels;
+  const rows = useMemo(() => {
+    void epgVersion;
+    return list.slice(0, Math.ceil((idx + PAGE / 2) / PAGE) * PAGE).map((ch, i) => ({
+      ch,
+      number: ch.number || i + 1,
+      program: epgService.getChannelProgram(ch.name).current?.title,
+    }));
+  }, [list, idx, epgVersion]);
 
-    if (activeTab === 'favorites') {
-      const favSet = new Set(favorites);
-      list = channels.filter((c) => favSet.has(c.id));
-    } else if (activeTab === 'recent') {
-      const byId = new Map(channels.map((c) => [c.id, c]));
-      list = recentChannelIds
-        .map((id) => byId.get(id))
-        .filter((c): c is Channel => Boolean(c));
-    } else if (activeTab === 'search') {
-      if (searchQuery.trim()) {
-        const q = normalizeText(searchQuery);
-        list = channels.filter(
-          (c, idx) =>
-            normalizeText(c.name).includes(q) ||
-            normalizeText(c.category).includes(q) ||
-            String(c.number || idx + 1) === q
-        );
-      }
-    } else if (selectedCategory !== 'Todos') {
-      list = channels.filter((c) => c.category === selectedCategory);
-    }
-
-    return list.slice(0, 60);
-  }, [channels, activeTab, favorites, recentChannelIds, searchQuery, selectedCategory]);
+  const chooseCategory = (next: string) => {
+    setCategory(next);
+    setQuery('');
+    const inNext =
+      next === SEARCH ? [] : channelsOf(next, channels, favorites, recentChannelIds);
+    setFocusedIdx(Math.max(0, inNext.findIndex((c) => c.id === activeChannelId)));
+  };
 
   useEffect(() => {
-    if (!open) return;
-    const id = window.setTimeout(() => {
-      const idx = visibleChannels.findIndex((c) => c.id === activeChannelId);
-      setFocusedIdx(idx >= 0 ? idx : 0);
-      if (activeTab === 'search') {
-        searchInputRef.current?.focus();
-      }
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [open, activeTab, selectedCategory, activeChannelId, visibleChannels]);
+    panelRef.current
+      ?.querySelectorAll<HTMLElement>('[data-focus="true"], [data-active="true"]')
+      .forEach((el) => {
+        if (el.dataset.focus === 'true' || el.closest('[data-col="categories"]')) {
+          el.scrollIntoView({ block: 'nearest' });
+        }
+      });
+  }, [idx, category, column, rows.length]);
 
   useEffect(() => {
-    if (!open || !listRef.current) return;
-    const el = listRef.current.querySelector<HTMLElement>(`[data-drawer-idx="${focusedIdx}"]`);
-    el?.scrollIntoView({ block: 'nearest' });
-  }, [open, focusedIdx]);
-
-  useEffect(() => {
-    if (!open) return;
-
     const handleKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      const inInput = tag === 'INPUT';
-
-      if (e.key === 'Escape' || (e.key === 'Backspace' && !inInput)) {
+      const inInput = (e.target as HTMLElement | null)?.tagName === 'INPUT';
+      const handled = () => {
         e.preventDefault();
         e.stopPropagation();
+      };
+
+      if (e.key === 'Escape' || (e.key === 'Backspace' && !inInput)) {
+        handled();
         onClose();
         return;
       }
 
       if (inInput) {
-        if (e.key === 'ArrowDown' && visibleChannels.length > 0) {
-          e.preventDefault();
-          (e.target as HTMLElement).blur();
+        if (e.key === 'ArrowDown' || e.key === 'Enter') {
+          handled();
+          searchInputRef.current?.blur();
+          setColumn('channels');
           setFocusedIdx(0);
         }
         return;
       }
 
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        e.stopPropagation();
-        setFocusedIdx((prev) =>
-          visibleChannels.length > 0 ? (prev + 1) % visibleChannels.length : 0
-        );
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        e.stopPropagation();
-        setFocusedIdx((prev) =>
-          visibleChannels.length > 0
-            ? (prev - 1 + visibleChannels.length) % visibleChannels.length
-            : 0
-        );
-      } else if (e.key === 'ArrowRight' && activeTab === 'channels' && categories.length > 1) {
-        e.preventDefault();
-        e.stopPropagation();
-        const curr = categories.indexOf(selectedCategory);
-        setSelectedCategory(categories[(curr + 1) % categories.length]);
-      } else if (e.key === 'ArrowLeft' && activeTab === 'channels' && categories.length > 1) {
-        e.preventDefault();
-        e.stopPropagation();
-        const curr = categories.indexOf(selectedCategory);
-        setSelectedCategory(categories[(curr - 1 + categories.length) % categories.length]);
-      } else if (e.key === 'Enter' || e.key === ' ') {
-        const ch = visibleChannels[focusedIdx];
-        if (ch) {
-          e.preventDefault();
-          e.stopPropagation();
-          onSelectChannel(ch);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        handled();
+        const by = e.key === 'ArrowDown' ? 1 : -1;
+        if (column === 'categories') {
+          const at = categories.indexOf(category);
+          chooseCategory(categories[(at + by + categories.length) % categories.length]);
+        } else if (category === SEARCH && by < 0 && idx === 0) {
+          searchInputRef.current?.focus();
+        } else if (list.length > 0) {
+          setFocusedIdx((idx + by + list.length) % list.length);
         }
+      } else if (e.key === 'ArrowLeft') {
+        handled();
+        setColumn('categories');
+      } else if (e.key === 'ArrowRight') {
+        handled();
+        setColumn('channels');
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        handled();
+        if (column === 'categories') {
+          setColumn('channels');
+          if (category === SEARCH) searchInputRef.current?.focus();
+          return;
+        }
+        const ch = list[idx];
+        if (!ch) return;
+        if (ch.id === activeChannelId) onClose();
+        else onSelectChannel(ch);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [
-    open,
-    onClose,
-    visibleChannels,
-    focusedIdx,
-    activeTab,
-    categories,
-    selectedCategory,
-    onSelectChannel,
-  ]);
-
-  if (!open) return null;
-
-  const currentCatIdx = categories.indexOf(selectedCategory);
-  const handlePrevCat = () => {
-    if (categories.length <= 1) return;
-    setSelectedCategory(categories[(currentCatIdx - 1 + categories.length) % categories.length]);
-  };
-  const handleNextCat = () => {
-    if (categories.length <= 1) return;
-    setSelectedCategory(categories[(currentCatIdx + 1) % categories.length]);
-  };
-
-  void epgVersion;
+  });
 
   return (
     <div
-      className="absolute inset-0 z-40 flex bg-black/45"
+      className="absolute inset-0 z-40 flex"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      {/* Superfície sólida #1C1C1E sem blur (60fps na Android TV) */}
-      <div
-        className="h-full flex bg-[#1c1c1e] max-w-[85vw]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="w-13 xl:w-14 shrink-0 px-2 bg-[#141416] flex flex-col items-center py-3 gap-2">
-          {(
-            [
-              { id: 'channels', label: 'Canais', Icon: List },
-              { id: 'favorites', label: 'Favoritos', Icon: Star },
-              { id: 'recent', label: 'Recentes', Icon: Clock },
-              { id: 'search', label: 'Buscar', Icon: Search },
-            ] as const
-          ).map(({ id, label, Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                title={label}
-                aria-label={label}
-                onClick={() => setActiveTab(id)}
-                className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-150 ${
-                  active ? 'bg-[#3a3a3c] text-white' : 'text-[#98989f] hover:text-white hover:bg-[#2c2c2e]'
-                }`}
-              >
-                <Icon className="w-4 h-4" aria-hidden="true" />
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={onClose}
-            title="Fechar"
-            aria-label="Fechar"
-            className="mt-auto w-9 h-9 rounded-full text-[#a1a1a8] hover:text-white hover:bg-[#2c2c2e] flex items-center justify-center transition-colors duration-150"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
+      <div ref={panelRef} className="flex h-full max-w-full border-r border-hair bg-bg text-label">
+        <div
+          data-col="categories"
+          className="scrollbar-none w-[132px] shrink-0 overflow-y-auto border-r border-hair p-2 pt-[calc(8px+env(safe-area-inset-top))] tv:w-[190px] tv:py-6 tv:pl-4 xl:w-[230px]"
+        >
+          {categories.map((name) => (
+            <button
+              key={name}
+              type="button"
+              tabIndex={-1}
+              data-active={category === name}
+              data-focus={column === 'categories' && category === name}
+              onClick={() => {
+                chooseCategory(name);
+                if (name === SEARCH) window.setTimeout(() => searchInputRef.current?.focus(), 40);
+              }}
+              className="row min-h-[46px] px-3"
+            >
+              <span className="key min-w-0 flex-1 truncate text-[15px] font-medium xl:text-[17px]">
+                {name}
+              </span>
+            </button>
+          ))}
         </div>
 
-        <div className="w-[260px] sm:w-[310px] xl:w-[360px] flex flex-col min-h-0">
-          <div className="shrink-0 h-12 px-3 border-b border-[#38383a]/70 flex items-center justify-between gap-2">
-            {activeTab === 'channels' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={handlePrevCat}
-                  aria-label="Categoria anterior"
-                  className="w-8 h-8 rounded-full hover:bg-[#2c2c2e] text-[#a1a1a8] hover:text-white flex items-center justify-center transition-colors duration-150"
-                >
-                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                </button>
-                <span className="text-xs xl:text-sm font-semibold text-white truncate">
-                  {selectedCategory}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleNextCat}
-                  aria-label="Próxima categoria"
-                  className="w-8 h-8 rounded-full hover:bg-[#2c2c2e] text-[#a1a1a8] hover:text-white flex items-center justify-center transition-colors duration-150"
-                >
-                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </>
-            ) : (
-              <span className="text-xs xl:text-sm font-semibold text-white px-1">
-                {activeTab === 'favorites'
-                  ? 'Favoritos'
-                  : activeTab === 'recent'
-                  ? 'Recentes'
-                  : 'Buscar canal'}
-              </span>
-            )}
-          </div>
-
-          {activeTab === 'search' && (
-            <div className="shrink-0 p-2.5 border-b border-[#38383a]/70">
+        <div className="flex w-[min(340px,calc(100vw-132px))] min-w-0 flex-col tv:w-[380px] xl:w-[460px]">
+          {category === SEARCH && (
+            <div className="shrink-0 p-3 pb-0 tv:pt-6">
               <input
                 ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Nome ou número"
-                className="w-full h-9 px-3 rounded-xl bg-[#2c2c2e] border border-[#38383a] text-xs text-white placeholder-[#a1a1a8]"
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setFocusedIdx(0);
+                }}
+                placeholder="Canal ou número"
+                aria-label="Buscar canal"
+                className="field"
               />
             </div>
           )}
 
-          <div
-            ref={listRef}
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1"
-          >
-            {visibleChannels.length === 0 ? (
-              <div className="py-10 px-4 text-center text-xs text-[#a1a1a8]">
-                Nenhum canal encontrado.
-              </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 tv:py-6">
+            {rows.length === 0 ? (
+              <p className="px-4 py-10 text-center text-[15px] text-label-2">Nenhum canal</p>
             ) : (
-              visibleChannels.map((ch, idx) => {
-                const isPlayingChannel = ch.id === activeChannelId;
-                const isFocused = idx === focusedIdx;
+              rows.map(({ ch, number, program }, i) => {
                 const isFav = favorites.includes(ch.id);
-                const epg = epgService.getChannelProgram(ch.name);
-
+                const isActive = ch.id === activeChannelId;
                 return (
                   <div
                     key={ch.id}
-                    data-drawer-idx={idx}
-                    role="button"
-                    tabIndex={0}
-                    onMouseEnter={() => setFocusedIdx(idx)}
-                    onClick={() => onSelectChannel(ch)}
-                    className={`px-2.5 py-2.5 rounded-[14px] flex items-center gap-2.5 cursor-pointer transition-colors duration-150 ${
-                      isFocused
-                        ? 'bg-[#3a3a3c] text-white'
-                        : isPlayingChannel
-                        ? 'bg-[#2c2c2e] text-white'
-                        : 'text-white/85 hover:bg-[#2c2c2e]/70'
-                    }`}
+                    data-active={isActive}
+                    data-focus={column === 'channels' && i === idx}
+                    className="row pr-1"
                   >
-                    <div className="w-9 h-6 rounded-lg bg-[#2c2c2e] flex items-center justify-center shrink-0 overflow-hidden p-0.5">
-                      {ch.logo ? (
-                        <img
-                          src={ch.logo}
-                          alt=""
-                          loading="lazy"
-                          className="max-w-full max-h-full object-contain"
-                        />
-                      ) : (
-                        <Tv className="w-3.5 h-3.5 text-[#98989f]" aria-hidden="true" />
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        {isPlayingChannel && (
-                          <Play
-                            className="w-3 h-3 shrink-0 fill-[#30d158] text-[#30d158]"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span
-                          className={`text-xs xl:text-sm truncate ${
-                            isFocused ? 'font-semibold text-white' : 'font-medium text-white/90'
-                          }`}
-                        >
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => {
+                        setFocusedIdx(i);
+                        if (isActive) onClose();
+                        else onSelectChannel(ch);
+                      }}
+                      className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 py-2 pl-2.5 text-left"
+                    >
+                      <ChannelLogo src={ch.logo} />
+                      <span className="sub tnum min-w-[22px] text-right text-[14px]">{number}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="key block truncate text-[16px] font-medium leading-tight xl:text-[18px]">
                           {ch.name}
                         </span>
-                      </div>
-                      {epg?.current?.title && (
-                        <div className="text-[11px] truncate text-[#98989f]">
-                          {epg.current.title}
-                        </div>
-                      )}
-                    </div>
-
+                        {program && (
+                          <span className="sub mt-0.5 block truncate text-[13px] leading-tight xl:text-[14px]">
+                            {program}
+                          </span>
+                        )}
+                      </span>
+                      {isActive && <Icon name="graphic_eq" className="key h-5 w-5" />}
+                    </button>
                     {onToggleFavorite && (
                       <button
                         type="button"
-                        aria-label={isFav ? 'Desfavoritar' : 'Favoritar'}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleFavorite(ch.id);
-                        }}
-                        className={`p-1 shrink-0 ${
-                          isFav ? 'text-white' : 'text-[#6e6e74] hover:text-white'
-                        }`}
+                        tabIndex={-1}
+                        aria-label={isFav ? 'Remover dos favoritos' : 'Favoritar'}
+                        onClick={() => onToggleFavorite(ch.id)}
+                        className="sub flex h-11 w-10 shrink-0 items-center justify-center"
                       >
-                        <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} aria-hidden="true" />
+                        <Icon name={isFav ? 'star' : 'star_border'} className="h-5 w-5" />
                       </button>
                     )}
                   </div>
                 );
               })
             )}
-          </div>
-
-          <div className="shrink-0 px-3 py-2 border-t border-[#38383a]/70 bg-black text-[11px] text-[#a1a1a8] flex justify-between">
-            <span>Setas canal · OK abrir</span>
-            <span>Voltar fechar</span>
           </div>
         </div>
       </div>

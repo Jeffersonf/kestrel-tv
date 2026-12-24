@@ -1,20 +1,56 @@
+@font-face {
+  font-family: 'DM Sans';
+  src: url('./assets/fonts/dm-sans-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
+/* Cores da família (Tuiuiú, Falcão, Coruja). Escuro é o padrão; o player é sempre escuro. */
+:root,
+[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #000000;
-  --surface: #1c1c1e;
-  --surface-raised: #2c2c2e;
-  --surface-pressed: #3a3a3c;
-  --sep: #38383a;
-  --label: #ffffff;
-  --label-2: #a1a1a8;
-  --label-3: #6e6e74;
-  --live: #30d158;
-  --alert: #e60128;
-  --alert-text: #ff4d63;
+  --bg: #0b0d0a;
+  --surface: #121412;
+  --subtle: #1a1c1a;
+  --pill: #232523;
+  --hair: #262826;
+  --label: #f4f6f2;
+  --label-2: #a4a9a2;
+  --accent: #b48dff;
+  --soft: #2b1f47;
+  --live: #4ade80;
+  --alert: #f87171;
+  --focus: #ffffff;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --subtle: #f1f1f4;
+  --pill: #e9e9ed;
+  --hair: #e4e4e8;
+  --label: #141416;
+  --label-2: #5f5f66;
+  --accent: #6d28d9;
+  --soft: #ece3fd;
+  --live: #1e7d34;
+  --alert: #d70015;
+  --focus: #141416;
+}
+
+/* Altura que a TV reserva para as abas e para o nome do canal, fora do vídeo. */
+:root {
+  --stage-gap: 172px;
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  :root {
+    --stage-gap: 156px;
+  }
 }
 
 @layer base {
@@ -23,13 +59,70 @@
     background-color: var(--bg);
     color: var(--label);
     -webkit-tap-highlight-color: transparent;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
-  /* Foco nítido branco para controle remoto e teclado (zero custo de GPU) */
-  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 2px solid #ffffff;
+  :where(a, button, input, select, [tabindex]):focus-visible {
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
+  }
+  :where(button, input, select, [tabindex]) {
+    scroll-margin: 12px;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-[15px] font-medium transition-colors duration-150;
+  }
+  .btn-main {
+    @apply bg-primary text-white hover:bg-primary-press;
+  }
+  .btn-soft {
+    @apply border border-hair bg-pill text-label;
+  }
+  .btn-round {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hair bg-pill text-label transition-colors duration-150;
+  }
+  .card {
+    @apply rounded-[20px] border border-hair bg-surface;
+  }
+  .field {
+    @apply h-12 w-full min-w-0 rounded-[14px] border border-hair bg-subtle px-4 text-[15px] text-label placeholder-label-2;
+  }
+
+  /* Linha de lista: a que está em foco no controle fica toda roxa, visível do sofá. */
+  .row {
+    @apply flex w-full items-center gap-3 rounded-[14px] text-left text-label transition-colors duration-100;
+  }
+  .row .sub {
+    color: var(--label-2);
+  }
+  .row[data-active='true'] {
+    background-color: var(--soft);
+  }
+  .row[data-active='true'] .key {
+    color: var(--accent);
+  }
+  .row:focus-visible,
+  .row[data-focus='true'] {
+    outline: none;
+    background-color: #7c3aed;
+    color: #ffffff;
+  }
+  .row .live {
+    color: var(--live);
+  }
+  .row:focus-visible .live,
+  .row:focus-visible .sub,
+  .row:focus-visible .key,
+  .row[data-focus='true'] .sub,
+  .row[data-focus='true'] .key {
+    color: #ffffff;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .row:hover:not(:focus-visible):not([data-active='true']):not([data-focus='true']) {
+      background-color: var(--subtle);
+    }
   }
 }
 
@@ -37,29 +130,19 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Scrollbar discreta no tema grafite */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
-::-webkit-scrollbar-track {
-  background: transparent;
-}
 ::-webkit-scrollbar-thumb {
-  background: #38383a;
+  background: var(--pill);
   border-radius: 9999px;
 }
-
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
 .scrollbar-none {
-  -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,10 +4,14 @@ Player web e PWA de **TV ao Vivo** e **Futebol** projetado para uso em **TV** (c
 
 ## Funcionalidades
 
-- **Modo TV (Cinema 58/42) + Mobile:**
-  - **Ao Vivo:** Player principal (~58%) abrindo direto na **Globo SP** + grade 3×4 com os **12 principais canais** em cards com logos oficiais coloridas (`Globo SP`, `Globo TV Tem Sorocaba`, `SBT`, `Record`, `Band`, `RedeTV!`, `TV Cultura`, `GloboNews`, `CNN Brasil`, `Band News`, `SporTV`, `ESPN`) e botão **Ver todos** para busca e categorias.
-  - **Futebol:** Todos os canais de esportes + **Agenda de Jogos ao vivo e futuros** (sem jogos encerrados) com indicação de onde vai passar, opção **+ Marcar jogo** vinculada a qualquer canal e 1 clique para sintonizar direto no player.
-  - **Controle Remoto / Teclado:** `▲/▼` ou `PageUp/PageDown` para zapping, `0–9` para número do canal, setas direcionais na grade de cards, `F` para tela cheia, `M` para mudo, `G` para alternar cards/lista e `/` para buscar.
+- **TV, computador e celular deitado:** abas grandes em cima (TV, Jogos, Ajustes), lista de canais à esquerda com logo, número e programa no ar, vídeo grande à direita.
+- **Celular:** vídeo de ponta a ponta no topo, categorias em faixa, lista de canais e barra flutuante embaixo.
+- **Jogos:** partidas ao vivo e dos próximos dias em linhas largas, com o canal de cada uma, e jogos marcados à mão.
+- **Controle remoto e teclado:**
+  - Setas andam entre abas, lista e botões. Na lista, `◄` abre as categorias.
+  - `OK` sintoniza; `OK` de novo no mesmo canal abre em tela cheia.
+  - Em tela cheia: `▲/▼` trocam de canal, `OK` ou `◄` abre a lista por cima do vídeo e `►` vai para os botões.
+  - `0–9` número do canal, `PageUp/PageDown` troca de canal, `F` tela cheia, `M` mudo, `G` ou `/` busca.
 - **Fontes Unificadas e Verificadas (HTTPS + CORS, sem +18):**
   - Unifica automaticamente **Saimo**, **iptv-org BR**, **Pluto TV BR**, **FreeLiveSports**, **iptv-com BR** e **Free-TV BR**, mesclando fontes de backup HTTPS para cada canal (descartando streams HTTP, offline ou `+18`).
 - **Player Resiliente Anti-Travamento:**

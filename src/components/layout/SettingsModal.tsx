@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { RefreshCw, Check, Download } from 'lucide-react';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { storageService, DEFAULT_SETTINGS } from '../../services/storageService';
+import { themeService, type ThemeChoice } from '../../services/themeService';
 import type { AppSettings } from '../../types';
+import { Icon, type IconName } from '../common/Icon';
 
 interface SettingsModalProps {
   onReloadCatalog: () => void;
@@ -18,195 +19,204 @@ const SOURCE_PRESETS = [
   { label: 'Free-TV BR', url: 'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_brazil.m3u8' },
 ] as const;
 
+const THEMES: { id: ThemeChoice; label: string }[] = [
+  { id: 'dark', label: 'Escuro' },
+  { id: 'light', label: 'Claro' },
+  { id: 'system', label: 'Automático' },
+];
+
+const Tile: React.FC<{ icon: IconName }> = ({ icon }) => (
+  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-soft text-accent">
+    <Icon name={icon} className="h-[22px] w-[22px]" />
+  </span>
+);
+
+const Choice: React.FC<{ active: boolean; onClick: () => void; children: React.ReactNode }> = ({
+  active,
+  onClick,
+  children,
+}) => (
+  <button
+    type="button"
+    aria-pressed={active}
+    onClick={onClick}
+    className={`h-11 rounded-full px-4 text-[15px] font-medium transition-colors duration-150 ${
+      active ? 'bg-primary text-white' : 'border border-hair bg-pill text-label'
+    }`}
+  >
+    {children}
+  </button>
+);
+
+const SwitchRow: React.FC<{
+  icon: IconName;
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}> = ({ icon, label, checked, onChange }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    onClick={() => onChange(!checked)}
+    className="row min-h-[60px] px-2.5"
+  >
+    <Tile icon={icon} />
+    <span className="flex-1 text-[17px]">{label}</span>
+    <span
+      className={`flex h-8 w-[52px] shrink-0 items-center rounded-full border p-1 transition-colors duration-150 ${
+        checked ? 'justify-end border-white/40 bg-primary' : 'justify-start border-hair bg-pill'
+      }`}
+    >
+      <span className={`h-6 w-6 rounded-full ${checked ? 'bg-white' : 'bg-label-2'}`} />
+    </span>
+  </button>
+);
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({ onReloadCatalog }) => {
   const [settings, setSettings] = useState<AppSettings>(() => storageService.getSettings());
+  const [theme, setTheme] = useState<ThemeChoice>(() => themeService.get());
   const [saved, setSaved] = useState(false);
   const { isInstalled, isInstallable, promptInstall } = usePwaInstall();
 
-  const handleSave = () => {
-    storageService.saveSettings(settings);
-    onReloadCatalog();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
-  };
-
-  const handleReset = () => {
-    const clean = { ...DEFAULT_SETTINGS };
-    setSettings(clean);
-    storageService.saveSettings(clean);
+  const commit = (next: AppSettings) => {
+    setSettings(next);
+    storageService.saveSettings(next);
     onReloadCatalog();
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 pt-3 pb-10 xl:py-8 space-y-6">
-      {/* Large Title exatamente igual ao config-dark.png do Tuiuiú */}
-      <h1 className="text-[32px] xl:text-[36px] font-bold tracking-[-0.03em] leading-tight text-white px-1">
-        Ajustes
-      </h1>
+    <div
+      data-nav-start
+      data-nav-group
+      data-nav-scroll
+      className="min-h-0 flex-1 overflow-y-auto px-4 pb-32 pt-[calc(16px+env(safe-area-inset-top))] tv:px-6 tv:pb-8 tv:pt-1"
+    >
+      <div className="mx-auto max-w-2xl space-y-4">
+        <h1 className="text-[34px] font-medium leading-tight tracking-[-0.02em] tv:sr-only">
+          Ajustes
+        </h1>
 
-      {/* Seção 1: Lista de canais (rótulo fora, card #1C1C1E liso sem borda) */}
-      <section className="space-y-2">
-        <h2 className="text-[13px] font-medium text-[#98989f] px-4">Lista de canais</h2>
-        <div className="p-4 sm:p-5 rounded-[22px] bg-[#1c1c1e] space-y-3.5">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {SOURCE_PRESETS.map((preset) => {
-              const isActive = settings.channelCatalogUrl.trim() === preset.url;
-              return (
-                <button
-                  key={preset.label}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() =>
-                    setSettings({
-                      ...settings,
-                      channelCatalogUrl: preset.url,
-                    })
-                  }
-                  className={`h-8 px-3.5 rounded-full text-xs font-semibold transition-colors duration-150 ${
-                    isActive
-                      ? 'bg-white text-black'
-                      : 'bg-[#2c2c2e] text-white/85 hover:bg-[#3a3a3c]'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
+        <section className="card p-4">
+          <h2 className="mb-3 flex items-center gap-3 text-[17px]">
+            <Tile icon="dark_mode" />
+            Aparência
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {THEMES.map(({ id, label }) => (
+              <Choice
+                key={id}
+                active={theme === id}
+                onClick={() => {
+                  setTheme(id);
+                  themeService.set(id);
+                }}
+              >
+                {label}
+              </Choice>
+            ))}
           </div>
+        </section>
 
+        <section className="card p-4">
+          <h2 className="mb-3 flex items-center gap-3 text-[17px]">
+            <Tile icon="list" />
+            Lista de canais
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {SOURCE_PRESETS.map((preset) => (
+              <Choice
+                key={preset.label}
+                active={settings.channelCatalogUrl.trim() === preset.url}
+                onClick={() => setSettings({ ...settings, channelCatalogUrl: preset.url })}
+              >
+                {preset.label}
+              </Choice>
+            ))}
+          </div>
           <input
             type="text"
+            inputMode="url"
             value={settings.channelCatalogUrl}
             onChange={(e) => setSettings({ ...settings, channelCatalogUrl: e.target.value })}
-            placeholder="https://canais-saimo.pages.dev/catalogo.txt"
-            className="w-full h-11 px-3.5 bg-[#2c2c2e] rounded-xl text-xs sm:text-sm text-white placeholder-[#98989f] font-mono"
+            aria-label="Endereço da lista de canais"
+            placeholder={DEFAULT_SETTINGS.channelCatalogUrl}
+            className="field mt-3"
           />
-
           {/pluto(tv)?[_-]?br\.m3u/i.test(settings.channelCatalogUrl) && !settings.useProxy && (
-            <p className="text-xs text-[#ff4d63]">
-              A Pluto TV BR bloqueia CORS direto no navegador; ative um proxy CORS abaixo.
-            </p>
+            <p className="mt-2 text-[14px] text-alert">A Pluto TV BR só abre com proxy.</p>
           )}
-        </div>
-      </section>
+        </section>
 
-      {/* Seção 2: Guia EPG */}
-      <section className="space-y-2">
-        <h2 className="text-[13px] font-medium text-[#98989f] px-4">Guia de programação</h2>
-        <div className="p-4 sm:p-5 rounded-[22px] bg-[#1c1c1e]">
+        <section className="card p-4">
+          <h2 className="mb-3 flex items-center gap-3 text-[17px]">
+            <Tile icon="event" />
+            Guia de programação
+          </h2>
           <input
             type="text"
+            inputMode="url"
             value={settings.epgUrl}
             onChange={(e) => setSettings({ ...settings, epgUrl: e.target.value })}
-            placeholder="https://canais-saimo.pages.dev/epg.json"
-            className="w-full h-11 px-3.5 bg-[#2c2c2e] rounded-xl text-xs sm:text-sm text-white placeholder-[#98989f] font-mono"
+            aria-label="Endereço do guia de programação"
+            placeholder={DEFAULT_SETTINGS.epgUrl}
+            className="field"
           />
-        </div>
-      </section>
+        </section>
 
-      {/* Seção 3: Conexão (switches monocromáticos iguais ao config-dark.png do Tuiuiú!) */}
-      <section className="space-y-2">
-        <h2 className="text-[13px] font-medium text-[#98989f] px-4">Conexão</h2>
-        <div className="rounded-[22px] bg-[#1c1c1e] divide-y divide-white/[0.06]">
-          <div className="px-4 sm:px-5 py-4 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[15px] font-medium text-white">Conexão direta</p>
-              <p className="text-xs text-[#98989f] mt-0.5">
-                Reproduz sem proxy nos streams compatíveis
-              </p>
-            </div>
-
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
-              <input
-                type="checkbox"
-                checked={settings.zeroProxyMode}
-                onChange={(e) => setSettings({ ...settings, zeroProxyMode: e.target.checked })}
-                className="sr-only peer"
-              />
-              <div className="w-12 h-7 bg-[#2c2c2e] rounded-full peer peer-checked:bg-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-6 after:h-6 after:bg-white peer-checked:after:bg-black after:rounded-full after:transition-transform after:duration-150 peer-checked:after:translate-x-5" />
-            </label>
-          </div>
-
-          <div className="px-4 sm:px-5 py-4 space-y-3">
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-[15px] font-medium text-white">Proxy CORS</p>
-                <p className="text-xs text-[#98989f] mt-0.5">
-                  Opcional, apenas se você usar proxy próprio
-                </p>
-              </div>
-
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  checked={settings.useProxy}
-                  onChange={(e) => setSettings({ ...settings, useProxy: e.target.checked })}
-                  className="sr-only peer"
-                />
-                <div className="w-12 h-7 bg-[#2c2c2e] rounded-full peer peer-checked:bg-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-6 after:h-6 after:bg-white peer-checked:after:bg-black after:rounded-full after:transition-transform after:duration-150 peer-checked:after:translate-x-5" />
-              </label>
-            </div>
-
-            {settings.useProxy && (
+        <section className="card p-1.5">
+          <SwitchRow
+            icon="link"
+            label="Conexão direta"
+            checked={settings.zeroProxyMode}
+            onChange={(zeroProxyMode) => setSettings({ ...settings, zeroProxyMode })}
+          />
+          <SwitchRow
+            icon="public"
+            label="Usar proxy"
+            checked={settings.useProxy}
+            onChange={(useProxy) => setSettings({ ...settings, useProxy })}
+          />
+          {settings.useProxy && (
+            <div className="p-2.5">
               <input
                 type="text"
+                inputMode="url"
                 value={settings.proxyUrl}
                 onChange={(e) => setSettings({ ...settings, proxyUrl: e.target.value })}
+                aria-label="Endereço do proxy"
                 placeholder="https://seu-worker.workers.dev/?url="
-                className="w-full h-11 px-3.5 bg-[#2c2c2e] rounded-xl text-xs sm:text-sm text-white placeholder-[#98989f] font-mono"
+                className="field"
               />
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Aplicativo */}
-      <section className="space-y-2">
-        <h2 className="text-[13px] font-medium text-[#98989f] px-4">Aplicativo</h2>
-        <div className="px-4 sm:px-5 py-4 rounded-[22px] bg-[#1c1c1e] flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <p className="text-[15px] font-medium text-white">
-              {isInstalled ? 'Instalado neste aparelho' : 'Aberto no navegador'}
-            </p>
-            <p className="text-xs text-[#98989f] mt-0.5">
-              Adicione à tela inicial para abrir em tela cheia
-            </p>
-          </div>
-
-          {!isInstalled && isInstallable && (
-            <button
-              type="button"
-              onClick={promptInstall}
-              className="h-9 px-4 rounded-full bg-[#2c2c2e] hover:bg-[#3a3a3c] text-white text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              Instalar
-            </button>
+            </div>
           )}
+        </section>
+
+        {!isInstalled && isInstallable && (
+          <section className="card p-1.5">
+            <button type="button" onClick={promptInstall} className="row min-h-[60px] px-2.5">
+              <Tile icon="file_download" />
+              <span className="flex-1 text-[17px]">Instalar o app</span>
+              <Icon name="chevron_right" className="sub h-6 w-6" />
+            </button>
+          </section>
+        )}
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => commit({ ...DEFAULT_SETTINGS })}
+            className="btn btn-soft h-12 flex-1"
+          >
+            Restaurar
+          </button>
+          <button type="button" onClick={() => commit(settings)} className="btn btn-main h-12 flex-1">
+            {saved && <Icon name="check" />}
+            {saved ? 'Salvo' : 'Salvar'}
+          </button>
         </div>
-      </section>
-
-      {/* Ações finais */}
-      <div className="pt-1 flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={handleReset}
-          className="h-11 px-5 rounded-full bg-[#1c1c1e] hover:bg-[#2c2c2e] text-white text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors duration-150"
-        >
-          <RefreshCw className="w-4 h-4" aria-hidden="true" />
-          Restaurar padrões
-        </button>
-
-        <button
-          type="button"
-          onClick={handleSave}
-          className="h-11 px-6 rounded-full bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold flex items-center gap-2 transition-transform duration-150 active:scale-95"
-        >
-          {saved && <Check className="w-4 h-4" aria-hidden="true" />}
-          {saved ? 'Salvo.' : 'Salvar'}
-        </button>
       </div>
     </div>
   );
