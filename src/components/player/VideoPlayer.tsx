@@ -822,7 +822,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       {isFullscreen && (
         <div
           data-player-controls="true"
-          className={`absolute inset-x-0 bottom-0 z-30 flex items-center gap-2.5 bg-gradient-to-t from-black to-transparent px-5 pb-[calc(16px+env(safe-area-inset-bottom))] pt-10 transition-opacity duration-150 tv:px-12 tv:pb-6 ${
+          className={`absolute inset-x-0 bottom-0 z-30 flex items-center gap-2.5 border-t border-hair bg-bg px-5 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 transition-opacity duration-150 tv:px-12 tv:pb-5 tv:pt-4 ${
             barVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}
         >
